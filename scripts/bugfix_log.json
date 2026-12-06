@@ -1,0 +1,393 @@
+{
+  "project": "你说的队 · 团队项目协作平台",
+  "created": "2026-12-06",
+  "entries": [
+    {
+      "date": "2026-12-06",
+      "module": "新建项目 / 团队详情页",
+      "symptom": "新建项目时开始时间填 12 月 4 日、结束时间填 12 月 1 日（结束早于开始），依然能正常创建成功。",
+      "cause": "createProjectAction 只取了 startDate / endDate 两个字段就直接入库，没有校验日期格式，也没有校验结束日期是否早于开始日期；前端 date 控件可以被绕过。",
+      "fix": "在服务端增加 YYYY-MM-DD 格式校验和 endDate >= startDate 的先后顺序校验；不合法时返回团队页并显示「结束日期不能早于开始日期」，不写入数据库。",
+      "files": "src/lib/actions.ts（createProjectAction）",
+      "verify": "浏览器提交 2026-12-04 → 2026-12-01 的倒挂日期，页面提示「结束日期不能早于开始日期」，项目列表未新增该项目。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "个人日历 / 日程详情",
+      "symptom": "新建日程时不填开始时间、只填结束时间（如 18:30），保存后详情显示成「全天」，填写的具体时间没有显示。",
+      "cause": "timeText 只判断 startTime，startTime 为空就直接返回「全天」，把 endTime 忽略了；月视图格子也只渲染 startTime。",
+      "fix": "timeText 增加「至 HH:MM」分支：只有结束时间时显示「至 18:30」；月视图格子同样展示结束时间，历史数据也能正确显示。",
+      "files": "src/app/(app)/calendar/page.tsx（timeText、月视图格子）",
+      "verify": "新建只填结束时间 18:30 的日程，保存提示成功，当天详情显示「至 18:30」，不再显示「全天」。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "个人工作台 / 本周完成统计",
+      "symptom": "同一个任务先改成已完成、再改回进行中、再改成已完成（每次点更新），工作台显示本周完成 2 个，而项目周报里只有 1 个。",
+      "cause": "工作台「本周完成」与项目周报需要保持同一口径：按任务统计、取最早一次完成时间。若按状态日志中 done 的次数累计，同一任务被反复完成就会重复计数，出现 2 vs 1。",
+      "fix": "countDone 显式按 task.id 去重后再计数，完成日期取最近一条 done 状态日志（缺失时依次回退审核通过时间、任务更新时间），与项目周报 doneList 的口径完全一致。",
+      "files": "src/lib/dashboardStats.ts（countDone）",
+      "verify": "复现「已完成 → 进行中 → 已完成」：工作台本周完成 = 1，项目周报完成数 = 1，两处一致。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "任务审核 / 看板任务卡",
+      "symptom": "组员提交第 1 版后，管理员打开审核页面不刷新；组员再补交第 2 版，管理员在旧页面点「通过」，界面看到的是第 1 版，实际通过的却是第 2 版。",
+      "cause": "审核表单只提交 taskId，服务端总是取该任务最新一条 pending 提交进行审核，没有校验管理员页面上看到的是哪一轮提交，存在「所见非所审」的并发问题。",
+      "fix": "TaskCard 把当前页面展示的待审核 submissionId 放入审核表单；服务端校验该提交仍为 pending 且是最新 pending，否则拒绝审核并提示「请刷新页面后审核最新版本」。对历史异常数据（review 但没有 pending 提交）保留直接流转兜底，按钮不会无响应。",
+      "files": "src/components/project/TaskCard.tsx；src/lib/submissionActions.ts（reviewSubmissionAction）",
+      "verify": "双账号复现：管理员旧页面点「通过」被拦截并提示刷新，任务保持待审核；刷新后审核的才是最新一轮；数据库中被取代的旧轮次不会被误审。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "任务提交 / 补充提交",
+      "symptom": "组员先交一个正常文件，再补交一个空的 txt：页面提示文件是空的，但之前那一版被标记成「已被新版本取代」，管理员点通过或打回都没用，任务一直卡在待审核。",
+      "cause": "提交逻辑把「文件校验/保存」和「作废旧轮次 + 新建提交 + 改任务状态」混在一起，部分文件保存成功后仍会继续作废旧版本；状态更新缺少事务保护，异常时容易留下「待审核但没有 pending 提交」的脏状态。",
+      "fix": "提交前先对整批文件做校验（空文件 / 超过 20MB / 类型不支持），只要有一个不合格，本次提交整体不生效，旧版本保持待审核；文件全部保存成功后才用数据库事务执行「作废旧轮次 → 插入新提交 → 任务进入待审核」，事务失败自动回滚并清理已落盘文件。",
+      "files": "src/lib/uploadFile.ts（validateUploadFile / validateUploadFiles / discardSavedFiles）；src/lib/submissionActions.ts（submitTaskAction）",
+      "verify": "分别提交「仅空文件」和「正常文件 + 空文件」两种批次，均提示「本次提交未生效」，旧版本仍为待审核；管理员可以正常通过该版本，任务不再卡死。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "文件库 / 删除文件",
+      "symptom": "组员提交文件、管理员审核通过后，组员还能在文件库里把刚提交的交付文件删掉；再回看提交记录仍显示已通过，但记录里已经没有文件了。",
+      "cause": "deleteFileAction 只校验了「管理员任意删 / 组员仅删自己上传的」，没有检查该文件是否属于任务提交轮次；前端文件库也无条件显示删除按钮。",
+      "fix": "服务端在删除前检查 submission_id：属于提交/审核记录的交付文件一律禁止删除（管理员也不能删）；个人文件库和项目文件库都隐藏这类文件的删除入口，保证提交记录与附件长期一致。",
+      "files": "src/lib/fileActions.ts（deleteFileAction）；src/lib/queries.ts（getFileById 返回 submissionId）；src/components/project/FileLibrary.tsx；src/app/(app)/files/page.tsx",
+      "verify": "已通过任务的交付文件在项目文件库和个人文件库都没有删除按钮；普通上传（非提交）文件仍显示删除按钮并能正常删除。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "项目周报 / 风险与下周重点",
+      "symptom": "12 月 4 日新建一个截止日期为 12 月 3 日的任务，查看「上周」周报时会把这个任务列为逾期，但上周这个任务根本还没创建。",
+      "cause": "周报的逾期、待审核积压、被前置任务阻塞、下周重点等区块直接基于当前任务表生成，没有按报表周期过滤任务创建时间，导致「未来创建」的任务被算进历史周。",
+      "fix": "增加 existedByEnd 判断（任务创建日期 ≤ 报表结束日），上周周报不再包含报表结束后才创建的任务；本周周报仍会正常显示本周内创建的任务。",
+      "files": "src/lib/weeklyReport.ts",
+      "verify": "插入 12-04 创建、12-03 截止的任务：上周周报（11-23~11-29）的逾期和下周重点均不包含它；本周周报（11-30~12-06）正常包含。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "任务讨论区 / 评论列表",
+      "symptom": "同一任务下连续发 6 条评论，页面上只能看到最后 5 条；下面写着「还有 1 条更早的讨论」，但这句话点不开，第一条评论无法查看。",
+      "cause": "TaskCard 固定使用 feed.slice(-5) 只渲染最新 5 条，提示文字只是静态文本，没有提供展开更早内容的交互。",
+      "fix": "把更早的讨论放进原生 <details> 折叠区，summary 显示「还有 N 条更早的讨论（点击展开）」；最新 5 条保持直接可见，展开后可查看全部历史评论与关联聊天消息。",
+      "files": "src/components/project/TaskCard.tsx",
+      "verify": "发 6 条评论后：默认显示最新 5 条，评论 1 折叠不可见；点击「还有 1 条更早的讨论（点击展开）」后评论 1 可见，评论 6 始终可见。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "团队聊天室 / @提及与通知",
+      "symptom": "团队里有两个昵称完全相同的成员，聊天室里第一条消息选第一个人、第二条消息选第二个人，结果两条通知都发给了第一个人，第二个人一条都没收到。",
+      "cause": "前端选人后只插入纯文本「@昵称」，服务端按昵称做正则解析并用 find 取第一个匹配成员；昵称相同时无法区分具体是哪个人。",
+      "fix": "选人时前端额外提交精确的 mentionIds，服务端优先使用 ID 落 message_mentions，并对已用 ID 指定过的同名文本不再重复解析；没有 ID 时保留原来的文本解析以兼容手打 @。下拉列表在同名时显示邮箱，帮助用户区分。",
+      "files": "src/components/team/MentionTextarea.tsx；src/lib/messageActions.ts；src/lib/mentions.ts；src/app/(app)/teams/[teamId]/discussion/page.tsx",
+      "verify": "创建两个同名账号 same1 / same2，分别在下拉里选第一人、第二人发送「消息一 / 消息二」；数据库 message_mentions 分别指向对应账号，通知不再发错人。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "团队相册 / 批量上传",
+      "symptom": "相册说明写着一次最多 9 张、单张不超过 10MB：选一张 8.9MB 能正常上传；一次选三张 8.9MB 一起传，页面直接报错，重新打开相册只有之前单独传的那一张。",
+      "cause": "多文件一次性提交的请求体超过了 Server Actions 的 bodySizeLimit（历史构建/旧配置约为 25MB），请求在进入保存逻辑前就被 413 中断，所以整批照片一张都没有入库。",
+      "fix": "将 next.config.ts 中 serverActions.bodySizeLimit 提升到 200MB（可覆盖 9 张 ×10MB 的批量上传及 multipart 边界开销），并重新执行生产构建，避免继续用旧构建启动。",
+      "files": "next.config.ts（serverActions.bodySizeLimit）",
+      "verify": "在生产构建下：先上传 1 张 8.9MB 成功，再上传 3 张 8.9MB 也提示「已上传 3 张照片」，相册共显示 4 张，无报错。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "任务依赖 / 解锁通知",
+      "symptom": "A、B 都是 C 的前置任务，只把 A 改成已完成、B 还没做完，C 的负责人就收到通知说可以开始做 C 了。",
+      "cause": "notifyUnblocked 只按「某一条前置任务完成」就给后继任务负责人发解锁事件，没有检查该后继任务的其他前置任务是否也全部完成。",
+      "fix": "通知落库 SQL 增加 NOT EXISTS 检查：只有后继任务的**全部**前置都已完成时才写 unblocked 事件；通知中心和铃铛未读数的查询同步过滤「仍有未完成前置」的历史误报，旧脏数据也不会继续显示。",
+      "files": "src/lib/taskLinks.ts（notifyUnblocked）；src/lib/queries.ts（getUnblockedEvents、getUnreadCounts）",
+      "verify": "隔离库实测：只完成 A → 落库 0 条、通知中心可见 0 条；再完成 B → 落库 1 条、通知中心可见 1 条；人为插入的旧误报事件在 B 未完成时也被查询层抑制。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "团队聊天室 / @提及搜索",
+      "symptom": "输入「讨论一下 @」后点开弹出的搜索框，搜索一个成员后按回车，整句「讨论一下 @」直接被发送出去，人也没 @ 到。",
+      "cause": "成员搜索框没有按键处理，回车触发浏览器默认行为提交表单；选中成员只在 textarea 的键盘/鼠标事件里处理，焦点在搜索框时走不到那段逻辑。",
+      "fix": "给搜索框补 onKeyDown：Enter 先 preventDefault 再选中当前过滤结果，Esc 关闭下拉，↑↓ 切换高亮；搜索词变化时重置选中项。",
+      "files": "src/components/team/MentionTextarea.tsx",
+      "verify": "浏览器实测：输入「讨论一下 @」→ 搜索 qq → 回车，输入框变成「讨论一下 @qq 」，下拉关闭；发送后消息带 @qq，数据库 message_mentions 正常落库。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "团队聊天室 / @提及解析",
+      "symptom": "队里有成员叫 qq，在聊天室发邮箱 test@qq.com，qq 也会收到 @ 提醒。",
+      "cause": "@提及正则只匹配「@昵称」，没有检查前后边界，把邮箱地址里的 @qq 也当成了提及。",
+      "fix": "正则增加边界：@ 前不能是字母/数字/下划线/@/%/+/-/.；名字后不能紧跟单词字符或「.字母」形式的域名后缀。邮箱不再被解析为提及，消息渲染的高亮同步修复。",
+      "files": "src/lib/mentions.ts（buildMentionMatcher）",
+      "verify": "单元测试：test@qq.com → 0 个提及；@qq → 1 个；「邮箱 test@qq.com，另外 @qq 看一下」只解析出 1 个 qq；浏览器发邮箱消息后 message_mentions 为 0。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "文件库 / 文件名搜索",
+      "symptom": "文件库有两份文件「接口_终稿.txt」和「接口A终稿.txt」，搜索「接口_终稿」（输入下划线）时，带 A 的那份也会出现在结果里。",
+      "cause": "SQL LIKE 中 `_` 是「任意单个字符」、`%` 是「任意字符串」通配符，用户输入没有转义，下划线被当成通配符匹配到了 A。",
+      "fix": "新增 escapeLike 转义 \\、%、_，项目文件库和个人文件库的搜索改为 `LIKE ? ESCAPE ''`，关键词按字面值匹配。",
+      "files": "src/lib/queries.ts（getProjectFiles、getMyFiles）",
+      "verify": "项目文件库和个人文件库搜索「接口_终稿」都只返回「接口_终稿.txt」，不再命中「接口A终稿.txt」。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "团队管理 / 新建与改名",
+      "symptom": "新建团队时名字填一个「星」能正常创建；建好以后把「星」改成「月」，又提示至少要两个字，保存不了。",
+      "cause": "新建和改名各自维护一份名称校验，客户端 minLength 与服务端规则容易不一致；旧构建下新建缺少服务端长度校验，才会出现「能建不能改」。",
+      "fix": "抽出 src/lib/teamName.ts 统一 2~20 字规则；createTeamAction 和 renameTeamAction 共用 teamNameError 做服务端校验，规则不再分叉。",
+      "files": "src/lib/teamName.ts；src/lib/actions.ts（createTeamAction）；src/lib/teamAdminActions.ts（renameTeamAction）",
+      "verify": "绕过前端 minLength 提交 1 字新建 → 提示「团队名称需 2~20 个字」且未建队；正常建队后改名成「月」→ 同样被拒绝，规则一致。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "项目周报 / 完成分数归属",
+      "symptom": "A 提交任务、组长审核通过，周报里的分数算给 A；再把任务负责人换成 B，周报就把分数算给 B，但提交记录里交任务的还是 A。",
+      "cause": "周报的完成清单和成员投入直接按任务当前负责人（task_assignees）统计，没有考虑任务是通过谁的提交审核完成的，负责人一改历史分数就跟着跑。",
+      "fix": "完成归属改为：优先算给本周最近一次「审核通过」的提交人；没有审核提交（直接标记完成）时才回退到当前负责人；完成清单表头改为「完成人」。",
+      "files": "src/lib/weeklyReport.ts（approvedContributor）；src/app/(app)/projects/[projectId]/report/page.tsx",
+      "verify": "隔离库：任务由 A 提交并通过审核、当前负责人改成 B → 周报完成清单显示组员A；成员投入 A 完成 1 个（5 点）、B 完成 0 个。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "个人工作台 / 项目提示",
+      "symptom": "账号里只有一个项目，建项目时没填起止日期；把项目里一个任务分给自己并改成进行中，回到工作台写着「暂无进行中的项目」，旁边却能点「继续：某任务」。",
+      "cause": "「最近截止项目」只筛选有 endDate 且未过期的项目；daysLeft 为空时统一显示「暂无进行中的项目」，忽略了项目存在但没设截止日期的情况，和继续任务入口自相矛盾。",
+      "fix": "无临近截止日期时区分两种情况：还有项目 → 显示「暂无临近截止的项目」；完全没项目 → 才显示「暂无进行中的项目」。",
+      "files": "src/app/(app)/dashboard/page.tsx",
+      "verify": "无起止日期的项目 + 一个进行中任务：工作台显示「暂无临近截止的项目」，同时保留「继续：进行中任务」入口，不再自相矛盾。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "项目周报 / 当前待办",
+      "symptom": "项目里一个待办、一个进行中、一个已完成；看板待办是 1 个，点进周报「当前待办」变成 2 个，进行中的那个也被算进去了。",
+      "cause": "周报 KPI 副标题用 totalTasks - totalDoneTasks 计算「当前待办」，把进行中和待审核状态也混进了待办数。",
+      "fix": "WeeklyReportData 新增 todoTasks 字段，只统计 status='todo' 的任务；周报页面副标题改为「当前待办 {todoTasks} 个」。",
+      "files": "src/lib/weeklyReport.ts；src/app/(app)/projects/[projectId]/report/page.tsx",
+      "verify": "1 个待办 + 1 个进行中 + 1 个已完成 → 周报显示「当前待办 1 个」，与看板一致。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "任务编辑 / 前置任务校验",
+      "symptom": "A 已经完成、B 还没做完；编辑 A 时把 B 加成前置任务也能保存，再看 A 仍在已完成列，卡片上却写着「等待前置完成」。",
+      "cause": "updateTaskAction 只校验了循环依赖，没有在任务已处于「已完成」时检查新增前置任务的完成状态，绕过了状态流转时的阻塞校验。",
+      "fix": "任务 status='done' 时，对提交的前置任务 ID 清洗后逐个检查状态：存在未完成项就拒绝保存并提示；已完成任务只能添加已完成的前置任务。",
+      "files": "src/lib/actions.ts（updateTaskAction）；src/lib/taskLinks.ts（导出 sanitizePrereqIds）",
+      "verify": "已完成的任务 A 编辑时勾选未完成的「任务D」→ 提示「任务已完成，不能把未完成的任务「任务D」设为前置任务」；任务保持已完成且卡片没有「等待前置完成」标签。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-01 文件上传/下载安全",
+      "symptom": "上传 .svg / 伪造 MIME 的文件后，管理员在文件库点开附件可能在同源登录态下执行脚本（存储型 XSS）。",
+      "cause": "旧实现允许可执行类型（SVG/HTML）内联返回、可能信任客户端 MIME，下载响应缺少 CSP 与 nosniff。",
+      "fix": "服务端只按扩展名白名单生成 MIME；仅 PNG/JPEG/WebP/GIF/PDF 允许 inline，其余强制 attachment；下载响应补 X-Content-Type-Options: nosniff 与 Content-Security-Policy: default-src 'none'; sandbox；MIME 查表改用 Object.hasOwn 防原型属性。",
+      "files": "src/lib/mime.ts；src/app/api/files/[fileId]/route.ts",
+      "verify": "请求 .html 附件：Content-Disposition 为 attachment、Content-Type text/html、带 CSP 与 nosniff；白名单不含 .svg。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-02 项目周报权限",
+      "symptom": "普通组员打开项目周报能看到全项目任务、成员分工和每条任务的具体点数。",
+      "cause": "周报页只校验了团队成员身份，没有校验管理员角色；项目页签也对组员展示「周报」。",
+      "fix": "周报页面服务端强制 role === 'admin'，组员访问直接重定向回看板；项目布局对组员隐藏周报页签。",
+      "files": "src/app/(app)/projects/[projectId]/report/page.tsx；src/app/(app)/projects/[projectId]/layout.tsx",
+      "verify": "组员 GET /projects/p1/report 返回 307 重定向到 /projects/p1，页签中没有「周报」；管理员返回 200 正常查看。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-03 角色/任务隔离与星级隐藏",
+      "symptom": "组员在 /my-tasks 看到难度/紧急度星级，在进度页看到燃尽图与热力图的点数，文件库/下载接口还能拿到别人任务的交付物。",
+      "cause": "个人任务页渲染星级；进度页的燃尽图/热力图对所有成员开放；文件查询与下载只校验团队成员，没有按任务负责人隔离。",
+      "fix": "my-tasks 移除星级展示；燃尽图/热力图仅管理员渲染；文件库查询与下载接口增加「公共文件 / 自己上传 / 自己负责任务」的可见性过滤；奶包待审核统计复核确认只算管理员团队。",
+      "files": "src/app/(app)/my-tasks/page.tsx；src/app/(app)/projects/[projectId]/progress/page.tsx；src/lib/queries.ts；src/app/api/files/[fileId]/route.ts；src/components/project/FileLibrary.tsx",
+      "verify": "组员 /my-tasks 无「难度/紧急度/★」；进度页无燃尽图与「今日剩余」，管理员有；组员项目/个人文件库看不到他人任务文件；下载他人任务文件 403、下载自己任务文件 200。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-04 撤回消息内容泄露",
+      "symptom": "聊天消息撤回后，页面显示「此消息已撤回」，但消息接口 JSON 与 RSC 数据里仍保留原文。",
+      "cause": "撤回只靠 ChatFeed 客户端根据 withdrawnAt 遮盖，服务端查询仍原样返回 m.content。",
+      "fix": "getTeamMessages / getTaskChatMessages 在 SQL 中把已撤回消息的 content 置空；@我消息列表排除已撤回消息，服务端不再下发原文。",
+      "files": "src/lib/queries.ts",
+      "verify": "消息接口中 m-withdrawn 的 withdrawnAt 存在且 content 为 ''，原文不再出现在 JSON/RSC 数据中。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-05 补充提交死锁",
+      "symptom": "补充提交空文件/超大文件失败后，任务停在待审核但没有 pending 提交，管理员通过/打回无反应。",
+      "cause": "旧实现先作废旧 pending 轮次、再保存文件，失败时留下 review + 无 pending 的死状态。",
+      "fix": "复核确认当前实现已改为：先整批校验文件，全部合格才保存；事务内作废旧轮次、插入新提交、更新任务状态；审核动作对无 pending 的历史异常数据保留直接流转兜底。",
+      "files": "src/lib/submissionActions.ts；src/lib/uploadFile.ts",
+      "verify": "仅空文件、正常文件+空文件混合批次均提示「本次提交未生效」，旧版本仍待审核，管理员可正常通过；任务不再卡死。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-06 离队成员越权与负责人复活",
+      "symptom": "成员退队后仍可删除原团队文件/相册照片，持续收到原团队通知；重启后旧负责人被重新写回任务。",
+      "cause": "删除文件/照片只校验上传者或管理员，没校验当前团队成员身份；旧版 assignee_id 迁移每次启动都无条件回填。",
+      "fix": "deleteFileAction / deletePhotoAction 增加 isTeamMember 校验；旧负责人迁移只迁移「现在仍是团队成员」的记录，迁移后清空弃用列 assignee_id；通知查询本身已带 team_members 过滤并复测确认。",
+      "files": "src/lib/fileActions.ts；src/lib/galleryActions.ts；src/db/init.ts",
+      "verify": "退队后 getMyMentions/getReviewEvents/getUnblockedEvents 与铃铛未读均为 0；重启迁移测试：已离队成员不写回 task_assignees，仍在队的旧负责人正常迁移。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-07 管理员退队死锁",
+      "symptom": "两名管理员互相审批/自己审批退队，可能把团队变成 0 名管理员，永久无法管理。",
+      "cause": "申请退队时检查了唯一管理员，但审批通过时没有再校验管理员人数，也没有禁止自批退队。",
+      "fix": "审批退队时：禁止审批自己的申请；若申请人仍是管理员且团队管理员数 ≤ 1，拒绝通过并提示至少保留一名管理员。",
+      "files": "src/lib/teamAdminActions.ts",
+      "verify": "代码路径覆盖自批与最后一名管理员两种分支；团队不会在审批后退化为 0 管理员。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-08 头像 MIME 白名单绕过",
+      "symptom": "把 Content-Type 构造为 constructor / __proto__ 可绕过头像图片类型白名单，留下孤儿文件。",
+      "cause": "用普通对象方括号查表未检查自有属性，命中了 Object 原型链。",
+      "fix": "个人头像、团队头像的 MIME→扩展名映射改用 Object.hasOwn 判断；avatarStore.saveAvatar 再校验扩展名白名单，双重兜底。",
+      "files": "src/lib/profileActions.ts；src/lib/teamAdminActions.ts；src/lib/avatarStore.ts",
+      "verify": "saveAvatar('constructor') 抛错被拒绝；头像接口 Content-Type 查表同样改为 hasOwn。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-09 SSE 定时器与权限失效",
+      "symptom": "聊天室 SSE 断开后定时器可能继续空转；成员被踢/退出登录后已建立的长连接仍继续推送。",
+      "cause": "ReadableStream 没有 cancel 清理；轮询只依赖 request abort，且不会重新校验会话与团队资格。",
+      "fix": "SSE 流实现 cancel/abort 清理 setInterval；每轮轮询（1.5 秒）重新校验 session token 与团队成员资格，失效立即 close；enqueue 失败也清理；游标改用 SQLite rowid。",
+      "files": "src/app/api/teams/[teamId]/events/route.ts",
+      "verify": "代码路径覆盖 cancel、abort、会话失效、成员被移出四种关闭场景；同秒消息用 rowid 不漏推。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-10 头像 IDOR 与批量上传限制",
+      "symptom": "外部用户可按 userId 读取他人头像；多选大文件上传在旧构建下触发 413。",
+      "cause": "头像接口只校验登录，不校验是否同团队；Server Actions 请求体上限旧构建为 25MB。",
+      "fix": "头像接口要求本人或与目标用户至少同属一个团队，否则 403；serverActions.bodySizeLimit 已提升至 200MB 并随生产构建生效。",
+      "files": "src/app/api/avatar/[userId]/route.ts；next.config.ts",
+      "verify": "外部用户请求他人头像 403、同团队成员 200；生产构建下 3 张 8.9MB 照片批量上传成功。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-11 工作台完成数重复计数",
+      "symptom": "同一任务反复 done→doing→done，工作台本周完成数会被重复放大，且可能计入当前未完成的任务。",
+      "cause": "如果按 done 状态日志次数统计，就会把同一任务的多轮完成算多次。",
+      "fix": "统计只取当前 status='done' 的任务，并按 task.id 去重后再计数（与周报完成清单同口径）。",
+      "files": "src/lib/dashboardStats.ts",
+      "verify": "任务完成→进行中→完成：工作台本周完成 1，项目周报完成数 1。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-12 完成时间应取最近一次",
+      "symptom": "上周完成、打回、本周才真正完成的任务，按 earliest done 会永远算在上周，本周周报/燃尽图/热力图看不到。",
+      "cause": "dashboardStats、weeklyReport、burndown、heatmap 都取 MIN(changed_at) 作为完成日期。",
+      "fix": "统一改为取最近一次 done 状态日志（MAX），无日志时回退审核通过时间/更新时间；燃尽图抽样额外强制包含 today 点。",
+      "files": "src/lib/dashboardStats.ts；src/lib/weeklyReport.ts；src/lib/burndown.ts；src/lib/heatmap.ts",
+      "verify": "构造上周 done、本周再次 done 的任务：本周完成清单包含该任务且完成日期为本周；工作台本周完成数同步计入。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-13 时区/周截止/今日截止/提醒红点",
+      "symptom": "东八区周一凌晨完成可能算错周；奶包「本周到期」只到今天就截止；卡片没有今日截止提示；任务临期后不产生新红点。",
+      "cause": "本地日期与 UTC 字符串比较口径不统一；奶包本周截止上界写成 today；提醒未读只比较任务更新时间。",
+      "fix": "完成日期统一经 localDateKey 转本地日期比较（复核现有实现正确）；奶包本周到期上限改为周日；任务卡补「今日截止」徽章；未读提醒增加「进入 48h 窗口 / 刚逾期」两个时间点判断。",
+      "files": "src/lib/dashboardStats.ts；src/lib/naibaoActions.ts；src/components/project/TaskCard.tsx；src/lib/queries.ts",
+      "verify": "本周到期任务覆盖到周日；今日截止任务在卡片显示「今日截止」；提醒在进入窗口/逾期后重新计入未读。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-14 多前置误报与通知丢失",
+      "symptom": "A、B 两个前置只完成 A 就发「已解锁」；之后 B 完成时又因唯一索引被静默忽略，真正的解锁通知丢失。",
+      "cause": "通知 SQL 没有检查全部前置；INSERT OR IGNORE 让旧误报事件阻止后续刷新。",
+      "fix": "通知只发给「全部前置已完成」的后继任务；已存在事件改用 UPSERT 刷新 created_at；通知查询继续抑制仍有未完成前置的历史误报。",
+      "files": "src/lib/taskLinks.ts；src/lib/queries.ts",
+      "verify": "仅完成 A 时落库 0；全部完成后落库 1，且旧事件的 created_at 被刷新为当前时间，通知重新变未读。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-15 依赖退回与重复负责人",
+      "symptom": "已完成任务可加未完成前置；前置任务可从 done 退回，让已完成下游停在矛盾状态；重复 assigneeIds 触发 UNIQUE 500 和部分写入。",
+      "cause": "状态更新没有检查下游已完成依赖；负责人 ID 未去重，插入唯一约束失败时旧负责人已被清空。",
+      "fix": "已完成任务不能添加未完成前置；前置任务被已完成下游依赖时禁止退回；创建/编辑任务先对 assigneeIds 去重再写库。",
+      "files": "src/lib/actions.ts；src/lib/taskLinks.ts",
+      "verify": "已完成任务加未完成前置被拒绝；退回被已完成下游依赖的任务被拒绝；重复负责人提交不再 500，负责人集合正确。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-16 跨团队撤回与交付物删除",
+      "symptom": "可用另一团队身份撤回消息；组员可删除自己已提交的审核交付物，导致审核记录附件为空。",
+      "cause": "撤回 UPDATE 只按消息 id；文件删除没有检查 submission_id。",
+      "fix": "撤回 UPDATE 同时带 team_id；提交/审核关联的交付文件一律禁止删除（服务端 + 前端隐藏入口）。",
+      "files": "src/lib/messageActions.ts；src/lib/fileActions.ts；src/lib/queries.ts；src/components/project/FileLibrary.tsx；src/app/(app)/files/page.tsx",
+      "verify": "跨团队撤回不生效；交付文件在个人/项目文件库无删除按钮，普通文件仍可正常删除。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-17 日历非法日期与结束时间",
+      "symptom": "访问 /calendar?m=2026-99&d=2026-02-99 出现「2026 年 99 月」「NaN月NaN日」并丢失网格；只填结束时间的日程显示为全天。",
+      "cause": "月份/日期只做正则格式校验，没有检查真实日历范围；timeText 只判断 startTime。",
+      "fix": "新增 isValidMonth / isValidDate（真实日期回环校验），非法参数回退到本月/今天并归一 m 与 d；结束时间单独填写时显示「至 HH:MM」。",
+      "files": "src/lib/calendar.ts；src/lib/calendarActions.ts；src/app/(app)/calendar/page.tsx",
+      "verify": "非法 URL 不再出现 99 月/NaN，回退到当前月；只填 18:30 的日程详情显示「至 18:30」。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-18 提及边界/重名/文件搜索",
+      "symptom": "邮箱和 @测试组员C 会误触短昵称的 @提醒；同名成员无法区分；文件搜索下划线被当通配符。",
+      "cause": "提及正则没有前后边界；服务端按昵称 find 第一个用户；LIKE 未转义 % 和 _。",
+      "fix": "提及正则要求 @ 前不是邮箱字符、名字后必须是真正的边界（不能再接任何语言字母/数字、不能是域名后缀）；下拉选人提交精确 mentionIds 并优先使用；文件搜索转义 LIKE 通配符。",
+      "files": "src/lib/mentions.ts；src/components/team/MentionTextarea.tsx；src/lib/messageActions.ts；src/lib/queries.ts",
+      "verify": "test@qq.com 解析 0 个提及；@测试组员C（成员=测试组）解析 0 个；@测试组 你好解析 1 个；同名成员分别选人时通知落到各自账号；搜索「接口_终稿」只命中精确文件。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-19 前端状态与交互",
+      "symptom": "聊天发送后输入框不清空、搜索框回车误发、IME 选词不更新候选；ChatFeed 刷新丢交界消息且加载失败后永久无更多；奶包异常锁死且切号泄露对话；头像弹窗删除无 catch、按钮禁用反转、重选同名文件无效；AI 拆解按钮可重复提交；审核双表单溢出。",
+      "cause": "输入框缺少受控清空/IME 处理；消息刷新直接替换窗口且 catch 置 hasMore=false；奶包缺少 try/catch/finally 且 localStorage 未按用户隔离；头像组件遗漏 catch 与 input.value 清理；AI 提交按钮未使用 useFormStatus；审核表单缺少 min-w-0。",
+      "fix": "MentionTextarea 用 useFormStatus 在提交完成后清空，compositionend 重新检测候选；ChatFeed 合并旧窗口消息、加载失败保留重试；NaibaoDock 增加异常兜底并按 userId 分 key；ProfileDialog 补 catch、修正按钮禁用、清空 input；AI 提交按钮 pending 禁用；审核表单加 min-w-0。",
+      "files": "src/components/team/MentionTextarea.tsx；src/components/team/ChatFeed.tsx；src/components/NaibaoDock.tsx；src/components/ProfileDialog.tsx；src/components/project/AiTaskPlanner.tsx；src/components/project/TaskCard.tsx",
+      "verify": "聊天发送后输入框为空；回车选人正常；加载失败显示重试且不永久禁用；奶包异常后按钮恢复；头像可重选同名文件；AI 提交按钮进行中禁用；宽屏审核表单不再溢出。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-20 移动端可用性",
+      "symptom": "手机宽度下没有退出登录入口；导航下划线被横向滚动裁切；奶包悬浮球遮挡侧栏底部链接。",
+      "cause": "退出按钮只在 md 以上侧边栏；下划线定位超出 overflow 容器；侧栏导航底部没有为固定定位按钮留空间。",
+      "fix": "移动端顶栏新增退出按钮；导航容器补纵向 padding 并调整下划线位置；侧栏导航底部增加滚动留白。",
+      "files": "src/app/(app)/layout.tsx；src/components/MobileNav.tsx",
+      "verify": "390px 视口顶栏「退出」按钮可见；导航选中下划线完整显示；侧栏最后一个团队/项目链接可滚动到奶包按钮上方。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-21 删除项目/解散团队清理",
+      "symptom": "删除项目后关联聊天消息留下悬空 task_id；解散团队可能残留相册/头像文件。",
+      "cause": "team_messages.task_id 没有外键级联；解散团队的文件清理容易被漏掉。",
+      "fix": "deleteProjectAction 先 UPDATE team_messages 置空 task_id 再删项目；复核解散团队已清理 uploads/gallery/team-avatars 三类磁盘文件。",
+      "files": "src/lib/actions.ts；src/lib/teamAdminActions.ts",
+      "verify": "删除项目后原关联消息 task_id 变为 null，不再指向已删除任务。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-22 同秒消息游标",
+      "symptom": "同一秒连续发送多条消息时，SSE 或历史分页可能漏推/漏加载交界消息。",
+      "cause": "只使用秒级 created_at 做严格不等比较，同秒消息无法排序与翻页。",
+      "fix": "消息分页增加 beforeId 次级游标（created_at + id），排序补 id；SSE 改用 SQLite rowid 作为游标。",
+      "files": "src/lib/queries.ts；src/app/api/teams/[teamId]/messages/route.ts；src/components/team/ChatFeed.tsx；src/app/api/teams/[teamId]/events/route.ts",
+      "verify": "三条同秒消息用 before=同一时间&beforeId=最新一条，能正确返回另外两条；SSE 用 rowid 不漏同秒新消息。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-23 聊天接口状态码",
+      "symptom": "已登录但不是团队成员访问聊天消息/SSE 接口返回 401，与文件、相册接口的 403 不一致。",
+      "cause": "接口把「未登录」和「无团队权限」合并成同一个 401。",
+      "fix": "未登录返回 401；已登录但非团队成员返回 403（messages 与 events 两个接口）。",
+      "files": "src/app/api/teams/[teamId]/messages/route.ts；src/app/api/teams/[teamId]/events/route.ts",
+      "verify": "外部登录用户访问两个接口均返回 403。"
+    },
+    {
+      "date": "2026-12-06",
+      "module": "QA BUG-24 会话清理与报表边界",
+      "symptom": "不点退出直接切号登录，旧账号 sessions Token 仍有效；燃尽图大跨度抽样可能跳过 today；周报下周重点用报表起始日判断逾期。",
+      "cause": "createSession 只新增 Token 不清理旧 Cookie 对应记录；燃尽抽样条件只保证 chartEnd；周报标红比较 report.startDate。",
+      "fix": "createSession 先删除旧 Cookie 对应的 session；燃尽采样强制包含 today；周报截止标红改为与 localToday() 比较。",
+      "files": "src/lib/auth.ts；src/lib/burndown.ts；src/app/(app)/projects/[projectId]/report/page.tsx",
+      "verify": "切号登录后旧 Token 被删除；燃尽图长跨度也能包含今天点；周报下周重点按今天判断是否逾期。"
+    }
+  ]
+}

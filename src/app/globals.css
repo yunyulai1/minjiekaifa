@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+/* 启用 class 切换的深色模式（点按钮加 .dark 到 <html>） */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============ V9 界面优化：全局设计令牌 ============
+   原则：只升级「妆」不动「骨架」——布局/操作不变，
+   统一品牌渐变、阴影层级与克制微动效，让界面更精致。 */
+@theme {
+  /* 字体：中文环境优先苹方/雅黑，数字场景用 tabular-nums */
+  --font-sans: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    system-ui, -apple-system, sans-serif;
+
+  /* 阴影层级：卡片 → 悬浮 → 浮层（浅色模式生效，深色靠边框） */
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-card-hover: 0 6px 16px rgb(15 23 42 / 0.08), 0 2px 4px rgb(15 23 42 / 0.05);
+  --shadow-pop: 0 12px 32px rgb(15 23 42 / 0.14);
+
+  /* 微动效：进场浮现 / 淡入 / 进度条生长（时长克制，不打扰操作）
+     注意：不写 fill-mode（默认 none）。写了 both 的话，只要动画被浏览器
+     节流/暂停（后台标签页、截图工具），元素就会卡在 from 帧的 opacity:0，
+     整页内容看起来像丢了；不写 fill 时动画结束即回到自然值，最稳。 */
+  --animate-fade-in-up: fade-in-up 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-fade-in: fade-in 0.35s ease-out;
+  --animate-grow-x: grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 入场动画的起始帧只做「轻微位移 + 轻微变淡」，绝不用 opacity:0。
+     原因：浏览器会节流后台标签页里的 CSS 动画，一旦动画卡在 0% 帧，
+     opacity:0 会让整块内容真的看不见（截图/切标签后回来就会踩到）。
+     从 0.85 起步在任何情况下都还能看清内容，动效观感几乎不变。 */
+  @keyframes fade-in-up {
+    from {
+      opacity: 0.85;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0.8;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes grow-x {
+    from {
+      width: 0;
+    }
+  }
+}
+
+/* ============ 主区背景（V17 第二波） ============
+   两层极淡径向光晕：顶部靛蓝 + 右下淡紫。浅色下让大块灰白底有层次，
+   深色下避免纯黑死板；只改 background-image，不压任何内容，打印时清空。 */
+.app-surface {
+  background-color: var(--color-slate-50);
+  background-image:
+    radial-gradient(70% 45% at 50% 0%, rgba(99, 102, 241, 0.1), transparent 70%),
+    radial-gradient(55% 45% at 100% 100%, rgba(139, 92, 246, 0.06), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+.dark .app-surface {
+  background-color: var(--color-slate-950);
+  background-image:
+    radial-gradient(70% 45% at 50% 0%, rgba(99, 102, 241, 0.2), transparent 70%),
+    radial-gradient(55% 45% at 100% 100%, rgba(139, 92, 246, 0.1), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+@media print {
+  .app-surface {
+    background: #fff !important;
+  }
+}
+
+/* ============ V21 开场加载动画 ============
+   进入站点时先盖一层深色开场：先转圈+品牌字，视频就绪后播放片头，
+   播完淡出露出页面。所有动画都不依赖 fill-mode，避免被节流后卡住。 */
+@keyframes intro-ring {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes intro-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes intro-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes intro-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  55% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.intro-ring-outer {
+  animation: intro-ring 2.4s linear infinite;
+}
+.intro-ring-inner {
+  animation: intro-ring 1.6s linear infinite reverse;
+}
+.intro-badge {
+  animation: intro-breathe 2s ease-in-out infinite;
+}
+.intro-dot {
+  animation: intro-dot 1.2s ease-in-out infinite;
+}
+.intro-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.intro-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.intro-sweep {
+  animation: intro-sweep 1.5s ease-in-out infinite;
+}
+
+/* 尊重系统的「减少动态效果」设置：只留静态样式 */
+@media (prefers-reduced-motion: reduce) {
+  .intro-ring-outer,
+  .intro-ring-inner,
+  .intro-badge,
+  .intro-dot,
+  .intro-sweep {
+    animation: none;
+  }
+}
+
