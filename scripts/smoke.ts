@@ -230,7 +230,13 @@ check("非成员团队的文件不可见", !myFiles.some((f) => f.name === "机�
 check("个人文件带项目名与上传人", myFiles.every((f) => f.projectName && f.uploaderName));
 check("按团队筛选", getMyFiles(u1, { teamId: team2 }).length === 1 && getMyFiles(u1, { teamId: team2 })[0].name === "第二队资料.zip");
 check("按关键词筛选", getMyFiles(u1, { q: "报告" }).length === 1 && getMyFiles(u1, { q: "报告" })[0].name === "报告.pdf");
-check("按上传人筛选", getMyFiles(u2, { uploaderId: u1 }).some((f) => f.name === "报告.pdf"));
+// BUG-03：组员只能看到公共文件/自己上传/自己负责任务的文件，不能按上传人绕过
+check(
+  "组员按上传人筛选仍看不到他人任务的交付物",
+  !getMyFiles(u2, { uploaderId: u1 }).some((f) => f.name === "报告.pdf")
+);
+// 上传人筛选本身仍然生效（u2 是第二队管理员，能看到该队自己上传的文件）
+check("按上传人筛选", getMyFiles(u2, { uploaderId: u2 }).some((f) => f.name === "第二队资料.zip"));
 check("越权传他人 teamId 仍被主条件拦截", getMyFiles(u1, { teamId: team3 }).length === 0);
 check("项目文件按任务筛选", getProjectFiles(project2, { taskId: ta }).length === 1 && getProjectFiles(project2, { taskId: tb }).length === 0);
 check("项目已有文件名列表", getProjectFileNames(project2).includes("报告.pdf"));
@@ -432,6 +438,8 @@ run("DELETE FROM message_mentions WHERE message_id = ?", pageIds[58]);
 const withdrawnMsg = getTeamMessages(teamId, { userId: u1 }).find((m) => m.id === pageIds[58]);
 check("撤回后消息带撤回时间", !!withdrawnMsg?.withdrawnAt, withdrawnMsg?.withdrawnAt);
 check("已撤回的消息不再显示可撤回", withdrawnMsg?.canWithdraw === false);
+// BUG-04：撤回只靠前端遮盖不够，服务端 SQL 必须把原文置空
+check("已撤回消息的正文不再下发", withdrawnMsg?.content === "", withdrawnMsg?.content);
 const mentionsAfter = getUnreadCounts(u2).mentionUnread;
 check("撤回连带删除 @提及（未读计数减 1）", mentionsAfter === mentionsBefore - 1, { mentionsBefore, mentionsAfter });
 run("UPDATE users SET notif_seen_at = datetime('now', '+1 second') WHERE id = ?", u2);
@@ -441,6 +449,9 @@ run("UPDATE team_messages SET withdrawn_at = datetime('now') WHERE id = ?", msgL
 const chatFeedAfter = getTaskChatMessages(project2);
 check("任务卡汇总中已撤回的关联消息带撤回时间",
   chatFeedAfter.find((c) => c.id === msgLink)?.withdrawnAt !== null, chatFeedAfter);
+check("任务卡汇总中已撤回的关联消息正文不外泄",
+  chatFeedAfter.find((c) => c.id === msgLink)?.content === "",
+  chatFeedAfter.find((c) => c.id === msgLink));
 
 // 时间分组纯函数（本机北京时间：UTC 07:00 → 本地 15:00）
 check("localDateKey UTC 转本地日期",
@@ -721,6 +732,9 @@ check(
   getProjectFiles(projectId).some((f) => f.uploaderId === u2)
 );
 check("退队成员看不到团队任务（成员视角过滤）", getProjectTasks(projectId, { role: "member", userId: u2 }).length === 0);
+// BUG-06：退队后原团队的审核/解锁通知必须一起消失（查询层按 team_members 过滤）
+check("退队后原团队审核事件不再下发", getReviewEvents(u2).length === 0, getReviewEvents(u2));
+check("退队后原团队解锁事件不再下发", getUnblockedEvents(u2).length === 0, getUnblockedEvents(u2));
 
 // 唯一管理员判断（action 里用）：teamId 只剩 u1 一个管理员
 check(
