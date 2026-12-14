@@ -59,6 +59,7 @@ import { getBurndown } from "../src/lib/burndown";
 import { getMyWeekDone } from "../src/lib/dashboardStats";
 import { getMonthEvents, isValidDate } from "../src/lib/calendar";
 import { teamNameError } from "../src/lib/teamName";
+import { projectDateError } from "../src/lib/projectValidation";
 
 let passed = 0;
 let failed = 0;
@@ -858,6 +859,14 @@ console.log("=== 17. V24 回归：日期真值校验 / 时区周界 / 团队名�
       teamNameError("一".repeat(21)) !== null &&
       teamNameError("你说的队") === null &&
       teamNameError("AB") === null
+  );
+  check(
+    "项目起止日期校验（新建与编辑共用，拒绝倒挂/非法日期，允许清空）",
+    projectDateError("2026-12-20", "2026-12-10") !== null &&
+      projectDateError("2026-13-99", "2026-12-10") !== null &&
+      projectDateError(null, null) === null &&
+      projectDateError("2026-12-10", "2026-12-20") === null &&
+      projectDateError("2026-12-10", null) === null
   );
 
   // 时区周界：本地周一 00:30（东八区 = UTC 周日 16:30）完成的任务应计入本周

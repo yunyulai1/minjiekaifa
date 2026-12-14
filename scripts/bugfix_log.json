@@ -919,6 +919,15 @@
       "fix": "createTeamAction 复用 teamNameError 统一 2~20 字限制；createProjectAction 校验开始/结束日期为真实存在的 YYYY-MM-DD，且 endDate 不能早于 startDate，失败时保留已填表单内容。",
       "files": "src/lib/actions.ts；src/lib/teamName.ts；src/lib/calendar.ts",
       "verify": "1 字/21 字团队名被拒绝；2026-12-20 ~ 2026-12-10 及非法日期项目被拒绝并保留已填名称、描述与日期。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "项目设置 / 起止日期编辑",
+      "symptom": "项目创建之后无法修改起止日期，填错或计划变更时只能删掉重建项目。",
+      "cause": "项目只有 createProjectAction 与 deleteProjectAction，没有更新起止日期的 Server Action，项目头部也只展示日期没有编辑入口。",
+      "fix": "新增 projectDateError 统一校验真实日期且结束不早于开始（新建与编辑共用）；新增 updateProjectDatesAction（仅团队管理员可调用，服务端校验日期顺序并允许清空日期），更新后 revalidatePath 刷新项目布局与周报/燃尽图数据；项目头部为管理员增加「编辑项目起止日期」折叠表单。",
+      "files": "src/lib/projectValidation.ts；src/lib/actions.ts（updateProjectDatesAction、createProjectAction）；src/app/(app)/projects/[projectId]/layout.tsx；scripts/smoke.ts",
+      "verify": "管理员在项目头部展开「编辑项目起止日期」修改并保存后，页面显示新日期并持久入库；结束早于开始或非法日期被拒绝并提示；普通组员无编辑入口且服务端拒绝调用；1 项回归断言通过（168/168）。"
     }
   ]
 }

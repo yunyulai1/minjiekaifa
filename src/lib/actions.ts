@@ -22,6 +22,7 @@ import {
 } from "./taskLinks";
 import { teamNameError } from "./teamName";
 import { isValidDate } from "./calendar";
+import { projectDateError } from "./projectValidation";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** 纯日期（项目起止日期）：YYYY-MM-DD，可直接按字符串比较大小 */
@@ -171,15 +172,8 @@ export async function createProjectAction(formData: FormData) {
   const endDate = String(formData.get("endDate") ?? "").trim() || null;
 
   // 日期校验：格式必须合法且是真实存在的日期，且结束日期不能早于开始日期（前端 date 控件可以被绕过）
-  if (startDate && (!DATE_ONLY_RE.test(startDate) || !isValidDate(startDate))) {
-    failProject(teamId, "开始日期格式不正确", formData);
-  }
-  if (endDate && (!DATE_ONLY_RE.test(endDate) || !isValidDate(endDate))) {
-    failProject(teamId, "结束日期格式不正确", formData);
-  }
-  if (startDate && endDate && endDate < startDate) {
-    failProject(teamId, "结束日期不能早于开始日期", formData);
-  }
+  const dateErr = projectDateError(startDate, endDate);
+  if (dateErr) failProject(teamId, dateErr, formData);
 
   const projectId = randomUUID();
   run(
@@ -196,6 +190,41 @@ export async function createProjectAction(formData: FormData) {
   // 新项目要出现在侧边栏团队项目树里（共享布局不会随 Server Action 重定向自动刷新）
   revalidatePath("/", "layout");
   redirect(`/projects/${projectId}`);
+}
+
+/** 管理员：修改项目起止日期（项目创建后仍可调整）。
+ *  校验规则与新建项目完全一致：真实日期、结束日期不能早于开始日期；允许清空其中一个或两个日期。 */
+export async function updateProjectDatesAction(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const projectId = String(formData.get("projectId") ?? "");
+  const project = getProject(projectId);
+  if (!project) {
+    redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
+  }
+  if (!isTeamAdmin(project.teamId, user.id)) {
+    redirect(`/projects/${projectId}?error=${encodeURIComponent("只有管理员可以修改项目起止日期")}`);
+  }
+
+  const startDate = String(formData.get("startDate") ?? "").trim() || null;
+  const endDate = String(formData.get("endDate") ?? "").trim() || null;
+  const dateErr = projectDateError(startDate, endDate);
+  if (dateErr) {
+    redirect(`/projects/${projectId}?error=${encodeURIComponent(dateErr)}`);
+  }
+
+  run(
+    "UPDATE projects SET start_date = ?, end_date = ? WHERE id = ?",
+    startDate,
+    endDate,
+    projectId
+  );
+
+  // 项目页头部/周报/进度页都读起止日期，刷新整站布局缓存
+  revalidatePath("/", "layout");
+  revalidatePath(`/projects/${projectId}`, "layout");
+  redirect(`/projects/${projectId}?ok=${encodeURIComponent("项目起止日期已更新")}`);
 }
 
 export async function deleteProjectAction(formData: FormData) {
