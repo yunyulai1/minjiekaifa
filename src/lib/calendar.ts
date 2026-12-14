@@ -67,10 +67,11 @@ export function isValidMonth(month: string): boolean {
   return y >= 1970 && y <= 2100 && m >= 1 && m <= 12;
 }
 
-/** 合法日期 YYYY-MM-DD，并且要真实存在（2026-02-99 不算） */
+/** 合法日期 YYYY-MM-DD，并且要真实存在（2026-02-99、2026-13-99 都不算） */
 export function isValidDate(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const [y, m, d] = date.split("-").map(Number);
+  if (y < 1970 || y > 2100) return false;
   const dt = new Date(y, m - 1, d);
   return (
     dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d

@@ -57,7 +57,8 @@ import {
 import { getWeeklyReport } from "../src/lib/weeklyReport";
 import { getBurndown } from "../src/lib/burndown";
 import { getMyWeekDone } from "../src/lib/dashboardStats";
-import { getMonthEvents } from "../src/lib/calendar";
+import { getMonthEvents, isValidDate } from "../src/lib/calendar";
+import { teamNameError } from "../src/lib/teamName";
 
 let passed = 0;
 let failed = 0;
@@ -835,6 +836,65 @@ console.log("=== 16. V23 回归：历史周报快照 / 逾期口径 / 加权进�
     randomUUID(), tteam, tu2, "已撤回的消息");
   const unreadOwn = getUnreadCounts(tu1).teamUnread.find((t) => t.teamId === tteam)?.unread ?? 0;
   check("自己发的和已撤回的消息不计团队未读", unreadOwn === 0, unreadOwn);
+}
+
+console.log("=== 17. V24 回归：日期真值校验 / 时区周界 / 团队名校验 ===");
+{
+  check(
+    "isValidDate 拒绝不存在的日期（2026-13-99 / 2026-02-31）",
+    !isValidDate("2026-13-99") &&
+      !isValidDate("2026-02-31") &&
+      !isValidDate("2026-02-29") &&
+      !isValidDate("2026-12-20/"),
+    { a: isValidDate("2026-13-99"), b: isValidDate("2026-02-31") }
+  );
+  check(
+    "isValidDate 接受真实存在日期（含闰年 2024-02-29）",
+    isValidDate("2024-02-29") && isValidDate(localToday())
+  );
+  check(
+    "团队名 2~20 字规则（新建与改名共用）",
+    teamNameError("a") !== null &&
+      teamNameError("一".repeat(21)) !== null &&
+      teamNameError("你说的队") === null &&
+      teamNameError("AB") === null
+  );
+
+  // 时区周界：本地周一 00:30（东八区 = UTC 周日 16:30）完成的任务应计入本周
+  const tzUser = randomUUID();
+  const tzTeam = randomUUID();
+  const tzProj = randomUUID();
+  const tzTask = randomUUID();
+  run("INSERT INTO users (id, email, password_hash, name) VALUES (?, ?, ?, ?)", tzUser, "tz@test.com", hashPassword("123456"), "时区用户");
+  run("INSERT INTO teams (id, name, invite_code) VALUES (?, ?, ?)", tzTeam, "时区队", "TZCODE01");
+  run("INSERT INTO team_members (id, team_id, user_id, role) VALUES (?, ?, ?, 'member')", randomUUID(), tzTeam, tzUser);
+  run("INSERT INTO projects (id, team_id, name) VALUES (?, ?, ?)", tzProj, tzTeam, "时区项目");
+  run("INSERT INTO tasks (id, project_id, title, difficulty, urgency, status) VALUES (?, ?, ?, 1, 1, 'doing')", tzTask, tzProj, "周一凌晨完成的任务");
+  run("INSERT INTO task_assignees (id, task_id, user_id) VALUES (?, ?, ?)", randomUUID(), tzTask, tzUser);
+
+  const todayDate = new Date(`${localToday()}T00:00:00`);
+  const mondayDate = new Date(todayDate);
+  mondayDate.setDate(todayDate.getDate() - ((todayDate.getDay() + 6) % 7));
+  const localMondayEarly = new Date(mondayDate);
+  localMondayEarly.setHours(0, 30, 0, 0);
+  const utcMondayEarly = localMondayEarly.toISOString().slice(0, 19).replace("T", " ");
+  run(
+    `INSERT INTO task_status_logs (id, task_id, from_status, to_status, changed_at, weight, assignee_ids)
+     VALUES (?, ?, 'doing', 'done', ?, 1, ?)`,
+    randomUUID(), tzTask, utcMondayEarly, tzUser
+  );
+  const tzWeek = getMyWeekDone(tzUser);
+  check(
+    "本地周一 00:30 完成的日志计入本周而非上周",
+    tzWeek.thisWeek === 1 && tzWeek.lastWeek === 0,
+    tzWeek
+  );
+  const tzReport = getWeeklyReport(tzProj, "week")!;
+  check(
+    "工作台本周完成数与周报时区口径一致",
+    tzReport.doneTasks === 1 && tzReport.doneWeight === 1,
+    { doneTasks: tzReport.doneTasks, doneWeight: tzReport.doneWeight }
+  );
 }
 
 console.log(`\n结果：通过 ${passed} / ${failed + passed}`);

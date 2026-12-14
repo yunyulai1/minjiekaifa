@@ -874,6 +874,51 @@
       "fix": "卡片底部改为上传人 + 删除按钮一行、上传时间单独一行完整展示；删除按钮增加 whitespace-nowrap 与 shrink-0。",
       "files": "src/components/team/GalleryBoard.tsx；src/components/team/DeletePhotoButton.tsx",
       "verify": "390px 下删除按钮保持单行，上传时间完整显示格式 YYYY/MM/DD HH:mm。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "日历日期真值校验",
+      "symptom": "日程日期只做格式校验，非法日期（如 2026-13-99、2026-02-31）可绕过界面写入数据库。",
+      "cause": "旧逻辑只按 YYYY-MM-DD 正则匹配格式，未校验日期是否真实存在；calendarActions 可能残留重复的三元表达式。",
+      "fix": "calendarActions 统一使用 isValidDate 做真值校验（new Date 回读年月日并限制年份 1970~2100），非法日期直接返回「日程日期不正确」不落库；去掉多余日期分支，直接 date.slice(0,7) 作为月份。",
+      "files": "src/lib/calendar.ts；src/lib/calendarActions.ts",
+      "verify": "2026-13-99、2026-02-31、2026-02-29 均被拒绝；2024-02-29 与正常日期通过。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "奶包本周完成数时区口径",
+      "symptom": "奶包统计本周完成数时与周报口径不一致，东八区凌晨完成的任务可能被算到相邻日期/周。",
+      "cause": "旧实现用 new Date(t.updatedAt) 按本地时间解析 SQLite UTC 字符串，与 weeklyReport 的 localDateKey 口径不一致。",
+      "fix": "naibaoActions 统一复用 getMyWeekDone；dashboardStats 内部所有完成时间（状态日志 changed_at、审核通过时间、任务更新时间）均通过 localDateKey 转为本地日期后比较，与周报、燃尽图、热力图口径一致。",
+      "files": "src/lib/naibaoActions.ts；src/lib/dashboardStats.ts；src/lib/format.ts",
+      "verify": "本地周一 00:30 对应 UTC 周日 16:30 的完成日志在工作台与周报中均计入本周。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "工作台本周完成数周边界偏移",
+      "symptom": "本周完成数用本地时间字符串与 UTC 的 task_status_logs.changed_at 直接比较，东八区周边界偏移 8 小时。",
+      "cause": "旧实现 mondayStart() 生成 / 生成「YYYY-MM-DD 00:00:00」本地字符串直接与 UTC 字符串比较。",
+      "fix": "改为按完成事件读取：用 localDateKey(UTC 时间) 转成本地日期 YYYY-MM-DD 后再与本地周一/周日边界比较，彻底消除 8 小时偏移；同时保持与周报的完成事件快照口径一致。",
+      "files": "src/lib/dashboardStats.ts",
+      "verify": "本地周一 00:30（跨 UTC 周界）完成的任务计入本周而非上周，工作台与周报数字一致。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "解散团队残留相册与头像文件",
+      "symptom": "解散团队只清理 data/uploads 下的项目文件，data/gallery 相册照片与 data/team-avatars 团队头像文件仍留在磁盘。",
+      "cause": "disbandTeamAction 只删除 uploads，照片与头像行随数据库级联删除但磁盘文件没有清理入口。",
+      "fix": "解散前按团队查询 team_photos 并逐个删除 GALLERY_DIR 下照片文件（basename 防路径穿越）；团队头像改为调用共享 clearTeamAvatar(teamId) 清理头像文件及多扩展名残留。",
+      "files": "src/lib/teamAdminActions.ts；src/lib/gallery.ts；src/lib/teamAvatarStore.ts",
+      "verify": "解散团队后 data/uploads、data/gallery 中该团队照片与 data/team-avatars 中头像文件均被清理。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "创建团队/项目缺少输入校验",
+      "symptom": "新建团队名可无限长（与改名 2~20 字限制不一致）；新建项目截止早于开始也能创建（且斜杠等非法日期格式可绕过）。",
+      "cause": "createTeamAction 只校验非空；createProjectAction 原先缺少起止顺序与真实日期校验。",
+      "fix": "createTeamAction 复用 teamNameError 统一 2~20 字限制；createProjectAction 校验开始/结束日期为真实存在的 YYYY-MM-DD，且 endDate 不能早于 startDate，失败时保留已填表单内容。",
+      "files": "src/lib/actions.ts；src/lib/teamName.ts；src/lib/calendar.ts",
+      "verify": "1 字/21 字团队名被拒绝；2026-12-20 ~ 2026-12-10 及非法日期项目被拒绝并保留已填名称、描述与日期。"
     }
   ]
 }

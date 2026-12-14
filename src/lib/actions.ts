@@ -21,6 +21,7 @@ import {
   sanitizePrereqIds,
 } from "./taskLinks";
 import { teamNameError } from "./teamName";
+import { isValidDate } from "./calendar";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** 纯日期（项目起止日期）：YYYY-MM-DD，可直接按字符串比较大小 */
@@ -34,7 +35,7 @@ function dueDateError(
   projectStartDate: string | null | undefined
 ): string | null {
   if (!dueDate) return null;
-  if (!DATE_ONLY_RE.test(dueDate)) return "截止日期格式不正确";
+  if (!DATE_ONLY_RE.test(dueDate) || !isValidDate(dueDate)) return "截止日期格式不正确";
   if (projectStartDate && DATE_ONLY_RE.test(projectStartDate) && dueDate < projectStartDate) {
     return `截止日期不能早于项目开始日期（${projectStartDate.replace(/-/g, "/")}）`;
   }
@@ -169,11 +170,11 @@ export async function createProjectAction(formData: FormData) {
   const startDate = String(formData.get("startDate") ?? "").trim() || null;
   const endDate = String(formData.get("endDate") ?? "").trim() || null;
 
-  // 日期校验：格式必须合法，且结束日期不能早于开始日期（前端 date 控件可以被绕过）
-  if (startDate && !DATE_ONLY_RE.test(startDate)) {
+  // 日期校验：格式必须合法且是真实存在的日期，且结束日期不能早于开始日期（前端 date 控件可以被绕过）
+  if (startDate && (!DATE_ONLY_RE.test(startDate) || !isValidDate(startDate))) {
     failProject(teamId, "开始日期格式不正确", formData);
   }
-  if (endDate && !DATE_ONLY_RE.test(endDate)) {
+  if (endDate && (!DATE_ONLY_RE.test(endDate) || !isValidDate(endDate))) {
     failProject(teamId, "结束日期格式不正确", formData);
   }
   if (startDate && endDate && endDate < startDate) {

@@ -16,9 +16,7 @@ import { isTeamAdmin, isTeamMember } from "./permissions";
 import { teamNameError } from "./teamName";
 import { GALLERY_DIR } from "./gallery";
 import {
-  TEAM_AVATAR_DIR,
   clearTeamAvatar,
-  getTeamAvatarName,
   saveTeamAvatar,
 } from "./teamAvatarStore";
 
@@ -242,14 +240,8 @@ export async function disbandTeamAction(formData: FormData) {
       /* 忽略：文件可能已被手工删除 */
     }
   }
-  const teamAvatarName = getTeamAvatarName(teamId);
-  if (teamAvatarName && path.basename(teamAvatarName) === teamAvatarName) {
-    try {
-      fs.unlinkSync(path.join(TEAM_AVATAR_DIR, teamAvatarName));
-    } catch {
-      /* 忽略 */
-    }
-  }
+  // 团队头像：与头像组件共用同一套清理逻辑（删除头像文件并清空 teams 的头像列）
+  clearTeamAvatar(teamId);
 
   // teams 级联删除：team_members/projects(→tasks→comments/assignees/links/events/submissions)
   // → files/team_messages(→mentions)/join_requests
