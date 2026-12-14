@@ -371,7 +371,9 @@ export default async function ProjectReportPage({
           <p className="mt-0.5 text-xs text-slate-400">未完成任务按截止日期排序</p>
           {report.nextUp.length === 0 ? (
             <p className="mt-3 rounded-lg border border-dashed border-slate-200 py-6 text-center text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500">
-              所有任务都完成了，可以准备复盘和答辩了
+              {report.totalTasks === 0
+                ? "项目还没有任务，先去看板新建几个任务吧"
+                : "所有任务都完成了，可以准备复盘和答辩了"}
             </p>
           ) : (
             <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">

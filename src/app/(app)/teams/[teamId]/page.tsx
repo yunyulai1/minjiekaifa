@@ -14,11 +14,18 @@ export default async function TeamProjectsPage({
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    name?: string;
+    description?: string;
+    startDate?: string;
+    endDate?: string;
+  }>;
 }) {
   const user = await requireUser();
   const { teamId } = await params;
-  const { error } = await searchParams;
+  const { error, name: draftName, description: draftDesc, startDate: draftStart, endDate: draftEnd } =
+    await searchParams;
 
   const membership = getMembership(teamId, user.id);
   if (!membership) redirect("/teams");
@@ -49,14 +56,14 @@ export default async function TeamProjectsPage({
             {projects.map((p) => (
               <div
                 key={p.id}
-                className="group relative rounded-xl border border-slate-200 transition hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:hover:border-blue-700"
+                className="group relative min-w-0 rounded-xl border border-slate-200 transition hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:hover:border-blue-700"
               >
-                <Link href={`/projects/${p.id}`} className="block p-4">
-                  <h3 className="font-semibold text-slate-800 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-400">
+                <Link href={`/projects/${p.id}`} className="block min-w-0 p-4">
+                  <h3 className="break-words font-semibold text-slate-800 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-400">
                     {p.name}
                   </h3>
                   {p.description && (
-                    <p className="mt-1 line-clamp-2 text-sm text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 line-clamp-2 break-words text-sm text-slate-500 dark:text-slate-400">
                       {p.description}
                     </p>
                   )}
@@ -104,11 +111,14 @@ export default async function TeamProjectsPage({
               <input
                 name="name"
                 required
-                placeholder="项目名称（必填）"
+                maxLength={30}
+                defaultValue={draftName ?? ""}
+                placeholder="项目名称（必填，最多 30 字）"
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-blue-900"
               />
               <input
                 name="description"
+                defaultValue={draftDesc ?? ""}
                 placeholder="一句话描述（可选）"
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-blue-900"
               />
@@ -117,6 +127,7 @@ export default async function TeamProjectsPage({
                 <input
                   name="startDate"
                   type="date"
+                  defaultValue={draftStart ?? ""}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>
@@ -125,6 +136,7 @@ export default async function TeamProjectsPage({
                 <input
                   name="endDate"
                   type="date"
+                  defaultValue={draftEnd ?? ""}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>

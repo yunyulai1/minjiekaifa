@@ -128,10 +128,12 @@ export async function submitTaskAction(formData: FormData) {
         taskId
       )?.n ?? 0) + 1;
 
-    // 新文件已成功落库，这时才作废旧轮次：同任务仍处于待审核的旧轮次自动标记为 superseded
+    // 新文件已成功落库，这时才作废旧轮次：只作废「同一提交人」自己仍待审核的旧轮次。
+    // 多负责人各交各的文件（小林交问卷、小周交分析报告）互不覆盖。
     run(
-      "UPDATE task_submissions SET status = 'superseded' WHERE task_id = ? AND status = 'pending'",
-      taskId
+      "UPDATE task_submissions SET status = 'superseded' WHERE task_id = ? AND submitter_id = ? AND status = 'pending'",
+      taskId,
+      user.id
     );
 
     run(
@@ -164,11 +166,12 @@ export async function submitTaskAction(formData: FormData) {
 
   const extra =
     errors.length > 0 ? `；${errors.length} 个文件未通过：${errors.join("；")}` : "";
-  redirect(
-    `/projects/${task.projectId}?ok=${encodeURIComponent(
-      `第 ${round} 次提交成功，已进入待审核，管理员审核后任务才会完成${extra}`
-    )}`
-  );
+  const qs = new URLSearchParams({
+    ok: `第 ${round} 次提交成功，已进入待审核，管理员审核后任务才会完成${extra}`,
+    okKind: "submitted",
+    okTask: taskId,
+  });
+  redirect(`/projects/${task.projectId}?${qs.toString()}`);
 }
 
 /** 管理员：审核最新一轮提交。approve → 任务已完成；reject → 任务回进行中（附打回意见）。 */
@@ -252,6 +255,8 @@ export async function reviewSubmissionAction(formData: FormData) {
         taskId
       );
     }
+    // 审核完成：管理员收到的「待审核」事件就此结束，避免之后打开通知中心仍显示为新消息
+    run("DELETE FROM task_events WHERE task_id = ? AND kind = 'submitted'", taskId);
     notifyAssignees(taskId, decision === "approve" ? "approved" : "rejected");
     redirect(
       `/projects/${task.projectId}?ok=${encodeURIComponent(
@@ -284,15 +289,20 @@ export async function reviewSubmissionAction(formData: FormData) {
     );
   }
 
+  // 审核结果会结束整条任务的待审核流程：同一任务下其他共同负责人仍处于 pending 的提交一并结案，
+  // 避免任务已完成/已打回后时间线上仍挂着「待审核」或误显示「已被新版本取代」。
   run(
     `UPDATE task_submissions
      SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = datetime('now')
-     WHERE id = ?`,
+     WHERE task_id = ? AND status = 'pending'`,
     decision === "approve" ? "approved" : "rejected",
     user.id,
     reviewNote || null,
-    sub.id
+    taskId
   );
+
+  // 审核完成：清除管理员侧的「待审核」事件（否则直接在看板审核后，通知中心仍显示新提醒）
+  run("DELETE FROM task_events WHERE task_id = ? AND kind = 'submitted'", taskId);
 
   // 通知任务负责人审核结果
   notifyAssignees(taskId, decision === "approve" ? "approved" : "rejected");

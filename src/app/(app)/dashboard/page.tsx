@@ -6,6 +6,7 @@ import {
   getMyMentions,
   getReminders,
   getProjectStats,
+  getAdminPendingReviewTasks,
 } from "@/lib/queries";
 import {
   addDaysToDate,
@@ -61,6 +62,14 @@ export default async function DashboardPage() {
   }
   const percent = totalWeight > 0 ? Math.round((doneWeight / totalWeight) * 100) : 0;
 
+  // 管理员视角：所在团队里等待我审核的提交也属于「待审核」工作，
+  // 不能因为没有分配给我的任务就显示 0 项 /「手上没活了」。
+  const adminReviews = getAdminPendingReviewTasks(user.id);
+  const myReviewIds = new Set(tasks.filter((t) => t.status === "review").map((t) => t.id));
+  const extraReviews = adminReviews.filter((r) => !myReviewIds.has(r.id));
+  const reviewTotal = counts.review + extraReviews.length;
+  const focusReview = extraReviews[0] ?? null;
+
   const today = new Date(`${localToday()}T00:00:00`);
   const weekday = `星期${"日一二三四五六"[today.getDay()]}`;
 
@@ -87,7 +96,7 @@ export default async function DashboardPage() {
   const kpis = [
     { label: "待办", value: String(counts.todo), icon: "inbox" as const, cls: "text-slate-700 dark:text-slate-200", bar: "bg-slate-400", hint: `占全部 ${Math.round((counts.todo / totalTasks) * 100)}%` },
     { label: "进行中", value: String(counts.doing), icon: "clock" as const, cls: "text-blue-600 dark:text-blue-400", bar: "bg-blue-500", hint: counts.doing > 0 ? "别让它们停在半路" : "挑一个开始" },
-    { label: "待审核", value: String(counts.review), icon: "clipboard" as const, cls: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500", hint: counts.review > 0 ? "等管理员确认" : "没有卡在评审" },
+    { label: "待审核", value: String(reviewTotal), icon: "clipboard" as const, cls: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500", hint: reviewTotal > 0 ? (extraReviews.length > 0 ? "有提交等你审核" : "等管理员确认") : "没有卡在评审" },
     { label: "已完成", value: String(counts.done), icon: "check-circle" as const, cls: "text-emerald-600 dark:text-emerald-400", bar: "bg-emerald-500", hint: `本周 +${weekDone.thisWeek} · 上周 ${weekDone.lastWeek}` },
   ];
 
@@ -107,7 +116,7 @@ export default async function DashboardPage() {
             <p className="mt-2 text-sm text-blue-100">
               你有{" "}
               <span className="text-2xl font-bold tabular-nums text-white">
-                {counts.todo + counts.doing}
+                {counts.todo + counts.doing + extraReviews.length}
               </span>{" "}
               项任务待处理
             </p>
@@ -137,12 +146,14 @@ export default async function DashboardPage() {
                 "暂无进行中的项目"
               )}
             </span>
-            {nextTask ? (
+            {focusReview || nextTask ? (
               <Link
-                href={`/projects/${nextTask.projectId}`}
+                href={`/projects/${focusReview ? focusReview.projectId : nextTask!.projectId}`}
                 className="group flex max-w-[260px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-medium text-blue-700 shadow-sm transition hover:bg-blue-50"
               >
-                <span className="truncate">继续：{nextTask.title}</span>
+                <span className="truncate">
+                  {focusReview ? `待审核：${focusReview.title}` : `继续：${nextTask!.title}`}
+                </span>
                 <span className="shrink-0 transition group-hover:translate-x-0.5">→</span>
               </Link>
             ) : (
@@ -260,35 +271,36 @@ export default async function DashboardPage() {
                   <Link
                     key={p.id}
                     href={`/projects/${p.id}`}
-                    className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-card transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-card-hover dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700"
+                    className="group min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-card transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-card-hover dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-700"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
                         {/* V9：项目彩色首字母封面 */}
                         <span
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-card ${avatarClass(p.name)}`}
                         >
                           {p.name.slice(0, 1)}
                         </span>
-                        <h4 className="truncate font-semibold text-slate-800 group-hover:text-indigo-700 dark:text-slate-100 dark:group-hover:text-indigo-400">
+                        <h4 className="min-w-0 flex-1 truncate font-semibold text-slate-800 group-hover:text-indigo-700 dark:text-slate-100 dark:group-hover:text-indigo-400">
                           {p.name}
                         </h4>
                       </div>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      <span className="max-w-[40%] shrink-0 truncate rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                         {p.teamName}
                       </span>
                     </div>
                     {p.description && (
-                      <p className="mt-2 line-clamp-2 text-sm text-slate-500 dark:text-slate-400">
+                      <p className="mt-2 line-clamp-2 break-words text-sm text-slate-500 dark:text-slate-400">
                         {p.description}
                       </p>
                     )}
                     <div className="mt-3 flex items-center gap-2">
-                      {/* V17：进度条拆成四段状态色（已完成/待审核/进行中/待办），比单色条信息量更大 */}
+                      {/* V17：进度条拆成四段状态色（已完成/待审核/进行中/待办）；
+                          V23：每段宽度按加权点数占比计算，与旁边加权完成率口径一致 */}
                       <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                         {(["done", "review", "doing", "todo"] as const).map((key) => {
-                          const n = stats[key];
-                          if (!stats.total || n === 0) return null;
+                          const n = stats.weights[key];
+                          if (!stats.totalWeight || n === 0) return null;
                           const color =
                             key === "done"
                               ? "bg-emerald-500"
@@ -301,7 +313,7 @@ export default async function DashboardPage() {
                             <div
                               key={key}
                               className={`h-full ${color}`}
-                              style={{ width: `${(n / stats.total) * 100}%` }}
+                              style={{ width: `${(n / stats.totalWeight) * 100}%` }}
                             />
                           );
                         })}

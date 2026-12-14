@@ -50,12 +50,12 @@ export default function FileLibrary({
           name="q"
           defaultValue={filters.q ?? ""}
           placeholder="搜索文件名…"
-          className="w-44 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:w-44"
         />
         <select
           name="uploaderId"
           defaultValue={filters.uploaderId ?? ""}
-          className="rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="min-w-0 max-w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         >
           <option value="">全部上传人</option>
           {members.map((m) => (
@@ -67,7 +67,7 @@ export default function FileLibrary({
         <select
           name="taskId"
           defaultValue={filters.taskId ?? ""}
-          className="rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="min-w-0 max-w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         >
           <option value="">全部任务</option>
           {tasks.map((t) => (
@@ -92,11 +92,15 @@ export default function FileLibrary({
         )}
       </form>
 
-      {/* 上传表单（批量） */}
-      <form action={uploadFileAction} className="mt-4 flex flex-wrap items-center gap-3">
+      {/* 上传表单（批量）：窄屏纵向堆叠、宽屏一行；下拉框限制最大宽度，
+          长任务名不会把「选择文件」/上传按钮挤出屏幕 */}
+      <form
+        action={uploadFileAction}
+        className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
+      >
         <input type="hidden" name="projectId" value={projectId} />
         <input type="hidden" name="from" value="project" />
-        <label className="flex-1 cursor-pointer">
+        <label className="min-w-0 w-full cursor-pointer sm:flex-1">
           <input
             name="file"
             type="file"
@@ -107,7 +111,7 @@ export default function FileLibrary({
         </label>
         <select
           name="taskId"
-          className="rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-auto sm:max-w-[13rem]"
         >
           <option value="">关联任务：不关联</option>
           {tasks.map((t) => (
@@ -116,7 +120,9 @@ export default function FileLibrary({
             </option>
           ))}
         </select>
-        <UploadSubmitButton />
+        <div className="shrink-0">
+          <UploadSubmitButton />
+        </div>
       </form>
       <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
         可一次选择多个文件；单个文件不超过 20MB；同名文件自动改名（如 周报(1).docx）

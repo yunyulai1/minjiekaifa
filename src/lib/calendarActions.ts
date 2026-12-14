@@ -11,11 +11,31 @@ import { EVENT_COLORS, isValidDate } from "./calendar";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** 回到日历页：保留当前月份与选中日期，顺便带上提示 */
-function back(month: string, date: string, error?: string, ok?: string): never {
+/** 回到日历页：保留当前月份与选中日期，顺便带上提示；
+ *  校验失败时把用户已填的标题/备注/时间/色标一起带回，避免整张表单被清空。 */
+function back(
+  month: string,
+  date: string,
+  error?: string,
+  ok?: string,
+  draft?: {
+    title?: string;
+    note?: string;
+    startTime?: string;
+    endTime?: string;
+    color?: string;
+  }
+): never {
   const qs = new URLSearchParams({ m: month, d: date });
   if (error) qs.set("error", error);
   if (ok) qs.set("ok", ok);
+  if (draft) {
+    if (draft.title) qs.set("t", draft.title);
+    if (draft.note) qs.set("n", draft.note);
+    if (draft.startTime) qs.set("st", draft.startTime);
+    if (draft.endTime) qs.set("et", draft.endTime);
+    if (draft.color) qs.set("c", draft.color);
+  }
   redirect(`/calendar?${qs.toString()}`);
 }
 
@@ -28,15 +48,20 @@ export async function createCalendarEvent(formData: FormData) {
   const endTime = String(formData.get("endTime") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
   const color = String(formData.get("color") ?? "blue");
+  const draft = { title, note, startTime, endTime, color };
 
   const month = date.slice(0, 7);
-  if (!isValidDate(date)) back(month, date, "日程日期不正确");
-  if (!title) back(month, date, "请填写日程标题");
-  if (title.length > 60) back(month, date, "标题最多 60 个字");
-  if (startTime && !TIME_RE.test(startTime)) back(month, date, "开始时间格式不对");
-  if (endTime && !TIME_RE.test(endTime)) back(month, date, "结束时间格式不对");
+  if (!isValidDate(date)) back(month, date, "日程日期不正确", undefined, draft);
+  if (!title) back(month, date, "请填写日程标题", undefined, draft);
+  if (title.length > 60) back(month, date, "标题最多 60 个字", undefined, draft);
+  if (startTime && !TIME_RE.test(startTime)) {
+    back(month, date, "开始时间格式不对", undefined, draft);
+  }
+  if (endTime && !TIME_RE.test(endTime)) {
+    back(month, date, "结束时间格式不对", undefined, draft);
+  }
   if (startTime && endTime && endTime <= startTime) {
-    back(month, date, "结束时间要晚于开始时间");
+    back(month, date, "结束时间要晚于开始时间", undefined, draft);
   }
   // 只允许约定的四个色标，脏值一律回落蓝色（防止前端被改写后写进奇怪的值）
   const safeColor = EVENT_COLORS.some((c) => c.key === color) ? color : "blue";

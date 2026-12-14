@@ -58,7 +58,9 @@ export async function askNaibaoAction(
   const monday = mondayKey();
   const teams = getUserTeams(user.id);
   const open = getMyTasks(user.id).filter((t) => t.status !== "done");
-  const overdue = open.filter((t) => t.dueDate && t.dueDate < today);
+  const overdue = open.filter(
+    (t) => t.status !== "review" && t.dueDate && t.dueDate < today
+  );
 
   // 本周完成数：与工作台/周报共用同一套口径
   const weekDone = getMyWeekDone(user.id).thisWeek;

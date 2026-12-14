@@ -1,4 +1,9 @@
+"use client";
+
+import { useRef } from "react";
 import { createTaskAction } from "@/lib/actions";
+import FormSubmitButton from "@/components/FormSubmitButton";
+import FormLock from "@/components/FormLock";
 import type { TaskStatus } from "@/db/types";
 
 /** 星级下拉选项："★☆☆☆☆" ~ "★★★★★" */
@@ -16,15 +21,31 @@ export default function CreateTaskForm({
   projectId,
   members,
   prereqTasks,
+  projectStartDate,
 }: {
   projectId: string;
   members: Array<{ id: string; name: string }>;
   prereqTasks: Array<{ id: string; title: string; status: TaskStatus }>;
+  projectStartDate?: string | null;
 }) {
+  const lockRef = useRef(false);
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
       <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">新建任务</h2>
-      <form action={createTaskAction} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <form
+        action={createTaskAction}
+        onSubmit={(e) => {
+          // 同步锁：在 React 禁用按钮生效前挡住第二次连点
+          if (lockRef.current) {
+            e.preventDefault();
+            return;
+          }
+          lockRef.current = true;
+        }}
+        className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <FormLock lockRef={lockRef} />
         <input type="hidden" name="projectId" value={projectId} />
         <input
           name="title"
@@ -94,16 +115,17 @@ export default function CreateTaskForm({
           <input
             name="dueDate"
             type="date"
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            min={projectStartDate ?? undefined}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           />
         </label>
 
-        <button
-          type="submit"
+        <FormSubmitButton
+          pendingText="添加中…"
           className="rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-card transition hover:from-blue-700 hover:to-indigo-700 sm:col-span-2 lg:col-span-4"
         >
           添加任务
-        </button>
+        </FormSubmitButton>
       </form>
     </section>
   );

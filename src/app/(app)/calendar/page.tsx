@@ -47,7 +47,17 @@ function timeText(startTime: string | null, endTime: string | null): string {
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string; d?: string; error?: string; ok?: string }>;
+  searchParams: Promise<{
+    m?: string;
+    d?: string;
+    error?: string;
+    ok?: string;
+    t?: string;
+    n?: string;
+    st?: string;
+    et?: string;
+    c?: string;
+  }>;
 }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -308,6 +318,7 @@ export default async function CalendarPage({
                 name="title"
                 required
                 maxLength={60}
+                defaultValue={sp.t ?? ""}
                 placeholder="日程标题，如「组会 · 过一遍看板」"
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
               />
@@ -316,6 +327,7 @@ export default async function CalendarPage({
                   type="time"
                   name="startTime"
                   aria-label="开始时间"
+                  defaultValue={sp.st ?? ""}
                   className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 />
                 <span className="text-xs text-slate-400">至</span>
@@ -323,12 +335,14 @@ export default async function CalendarPage({
                   type="time"
                   name="endTime"
                   aria-label="结束时间"
+                  defaultValue={sp.et ?? ""}
                   className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 />
               </div>
               <textarea
                 name="note"
                 rows={2}
+                defaultValue={sp.n ?? ""}
                 placeholder="备注（可选）：地点、要带的东西"
                 className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20"
               />
@@ -339,7 +353,7 @@ export default async function CalendarPage({
                       type="radio"
                       name="color"
                       value={c.key}
-                      defaultChecked={i === 0}
+                      defaultChecked={sp.c ? sp.c === c.key : i === 0}
                       className="peer sr-only"
                     />
                     <span

@@ -250,7 +250,11 @@ export default function ChatFeed({
                           >
                             {m.taskId && m.taskTitle && (
                               <Link
-                                href={m.taskProjectId ? `/projects/${m.taskProjectId}` : "#"}
+                                href={
+                                  m.taskProjectId
+                                    ? `/projects/${m.taskProjectId}?task=${m.taskId}#task-${m.taskId}`
+                                    : "#"
+                                }
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
                                   mine
                                     ? "bg-white/15 text-blue-50 hover:bg-white/25"

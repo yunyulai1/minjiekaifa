@@ -21,36 +21,62 @@ function mondayOf(dateKey: string): string {
   return keyOf(d);
 }
 
-/** 统计某用户在 [start, end]（本地日期）区间内完成的任务数 */
+/** 统计某用户在 [start, end]（本地日期）区间内完成的任务数。
+ *  以完成事件（task_status_logs.to_status='done'）为准：之后任务被改回进行中、
+ *  或被改星级/改负责人，也不会抹掉已经发生的历史完成记录；同一任务在本区间内多次完成只算 1 个。 */
 function countDone(userId: string, start: string, end: string): number {
-  const rows = all<{
+  const counted = new Set<string>();
+  const inRange = (raw: string) => {
+    const key = localDateKey(raw);
+    return key >= start && key <= end;
+  };
+
+  const logs = all<{
+    taskId: string;
+    changedAt: string;
+    assigneeIds: string | null;
+    currentAssigneeIds: string | null;
+  }>(
+    `SELECT l.task_id AS taskId, l.changed_at AS changedAt,
+            l.assignee_ids AS assigneeIds,
+            (SELECT group_concat(ta.user_id, ',') FROM task_assignees ta
+              WHERE ta.task_id = l.task_id) AS currentAssigneeIds
+     FROM task_status_logs l
+     WHERE l.to_status = 'done'`
+  );
+  for (const r of logs) {
+    const ids = (r.assigneeIds || r.currentAssigneeIds || "")
+      .split(",")
+      .filter(Boolean);
+    if (!ids.includes(userId)) continue;
+    if (inRange(r.changedAt)) counted.add(r.taskId);
+  }
+
+  // 兼容「直接以 done 状态插入、没有状态日志」的历史数据
+  const fallback = all<{
     id: string;
     updatedAt: string;
-    latestDone: string | null;
     approvedAt: string | null;
+    currentAssigneeIds: string | null;
   }>(
     `SELECT t.id, t.updated_at AS updatedAt,
-            (SELECT MAX(l.changed_at) FROM task_status_logs l
-              WHERE l.task_id = t.id AND l.to_status = 'done') AS latestDone,
             (SELECT MAX(e.created_at) FROM task_events e
-              WHERE e.task_id = t.id AND e.kind = 'approved') AS approvedAt
-       FROM tasks t
-       WHERE t.status = 'done'
-         AND EXISTS (
-           SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = ?
-         )`,
-    userId
+              WHERE e.task_id = t.id AND e.kind = 'approved') AS approvedAt,
+            (SELECT group_concat(ta.user_id, ',') FROM task_assignees ta
+              WHERE ta.task_id = t.id) AS currentAssigneeIds
+     FROM tasks t
+     WHERE t.status = 'done'
+       AND NOT EXISTS (
+         SELECT 1 FROM task_status_logs l
+         WHERE l.task_id = t.id AND l.to_status = 'done'
+       )`
   );
-
-  // 按「任务」去重后再计数：任务被反复改回进行中再完成，会产生多条 done 状态日志，
-  // 但本周完成数只应算 1 个任务（与项目周报的完成清单口径一致）。
-  // 完成日期取最近一次 done：上周完成、本周打回返工后才真正完成的，算本周。
-  const counted = new Set<string>();
-  for (const r of rows) {
-    if (counted.has(r.id)) continue;
-    const key = localDateKey(r.latestDone ?? r.approvedAt ?? r.updatedAt);
-    if (key >= start && key <= end) counted.add(r.id);
+  for (const r of fallback) {
+    const ids = (r.currentAssigneeIds || "").split(",").filter(Boolean);
+    if (!ids.includes(userId)) continue;
+    if (inRange(r.approvedAt ?? r.updatedAt)) counted.add(r.id);
   }
+
   return counted.size;
 }
 

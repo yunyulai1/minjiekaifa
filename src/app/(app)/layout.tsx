@@ -9,6 +9,7 @@ import PageTitle from "@/components/PageTitle";
 import ProfileDialog from "@/components/ProfileDialog";
 import MobileNav from "@/components/MobileNav";
 import IntroSplash from "@/components/IntroSplash";
+import RefreshOnNavigate from "@/components/RefreshOnNavigate";
 import { getUserTeams, getTeamProjects, getUnreadCounts } from "@/lib/queries";
 
 /** 登录后的全局布局（V3 个人化改版）：
@@ -29,6 +30,8 @@ export default async function AppLayout({
 
   return (
     <div className="app-surface min-h-screen print:bg-white">
+      {/* V23：路由切换后刷新共享布局（侧边栏团队树 / 通知铃铛红点） */}
+      <RefreshOnNavigate />
       {/* V21：进入站点的开场加载动画（片头 6 秒，可跳过；只在整页加载时出现一次） */}
       <IntroSplash />
       {/* ---------- 左侧固定侧边栏 ---------- */}
@@ -152,7 +155,7 @@ export default async function AppLayout({
       <NaibaoDock userId={user.id} />
 
       {/* ---------- 右侧主区 ---------- */}
-      <div className="flex min-h-screen flex-col md:ml-60 print:ml-0">
+      <div className="flex min-h-screen min-w-0 flex-col md:ml-60 print:ml-0">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 md:px-6 print:hidden">
           {/* 移动端无侧边栏时的横向导航（V17：选中态高亮 + 下划线） */}
           <MobileNav />
@@ -182,7 +185,7 @@ export default async function AppLayout({
             <ThemeToggle />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-6 md:py-6 print:max-w-none print:px-0 print:py-0">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-5 md:px-6 md:py-6 print:max-w-none print:px-0 print:py-0">{children}</main>
       </div>
     </div>
   );

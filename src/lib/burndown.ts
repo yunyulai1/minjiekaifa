@@ -33,6 +33,7 @@ export type BurndownData = {
   state: BurndownState;
   estimated: boolean; // 是否含「用更新时间推算」的历史完成时间
   sampledStep: number; // >1 表示按 N 天抽稀过
+  overdueCount: number; // 未完成且已过截止日期的任务数
 };
 
 /** 两个 YYYY-MM-DD 之间的天数差（本地零点解析，避免时区偏移） */
@@ -177,8 +178,21 @@ export function getBurndown(projectId: string): BurndownData | null {
   const idealNow = idealAt(today);
   const gap = undoneWeight - idealNow;
 
+  // 有已逾期且未完成的任务时，即使默认计划周期（项目没填起止日期）让理想线还没开始下降，
+  // 也不能判定为「领先计划」——实际已经逾期，至少按进度告急处理。
+  const overdueCount = tasks.filter(
+    (t) =>
+      t.status !== "done" &&
+      t.status !== "review" &&
+      !!t.dueDate &&
+      DATE_RE.test(t.dueDate) &&
+      t.dueDate < today
+  ).length;
+  const hasOverdueUndone = overdueCount > 0;
+
   let state: BurndownState;
   if (undoneWeight === 0 && doneWeight > 0) state = "done";
+  else if (hasOverdueUndone) state = "danger";
   else if (gap <= 0) state = "ahead";
   else if (totalWeight > 0 && gap / totalWeight <= 0.15) state = "healthy";
   else if (totalWeight > 0 && gap / totalWeight <= 0.35) state = "slow";
@@ -198,5 +212,6 @@ export function getBurndown(projectId: string): BurndownData | null {
     state,
     estimated,
     sampledStep,
+    overdueCount,
   };
 }

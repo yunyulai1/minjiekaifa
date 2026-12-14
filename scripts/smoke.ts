@@ -34,6 +34,8 @@ import {
   getPendingRequests,
   getAdminPendingRequests,
   getMyRequests,
+  getProjectTaskDetail,
+  getAdminPendingReviewTasks,
 } from "../src/lib/queries";
 import {
   findCycle,
@@ -52,6 +54,10 @@ import {
   formatClock,
   chatGroupLabel,
 } from "../src/lib/format";
+import { getWeeklyReport } from "../src/lib/weeklyReport";
+import { getBurndown } from "../src/lib/burndown";
+import { getMyWeekDone } from "../src/lib/dashboardStats";
+import { getMonthEvents } from "../src/lib/calendar";
 
 let passed = 0;
 let failed = 0;
@@ -741,6 +747,86 @@ check(
   "唯一管理员计数 = 1（退队拦截依据）",
   get<{ n: number }>("SELECT COUNT(*) AS n FROM team_members WHERE team_id = ? AND role = 'admin'", teamId)!.n === 1
 );
+
+console.log("=== 16. V23 回归：历史周报快照 / 逾期口径 / 加权进度 / 日历排序 ===");
+{
+  const tu1 = randomUUID();
+  const tu2 = randomUUID();
+  run("INSERT INTO users (id, email, password_hash, name) VALUES (?, ?, ?, ?)", tu1, "v23a@test.com", hashPassword("123456"), "小林");
+  run("INSERT INTO users (id, email, password_hash, name) VALUES (?, ?, ?, ?)", tu2, "v23b@test.com", hashPassword("123456"), "小周");
+  const tteam = randomUUID();
+  const tproj = randomUUID();
+  run("INSERT INTO teams (id, name, invite_code) VALUES (?, ?, ?)", tteam, "V23队", "V23CODE1");
+  run("INSERT INTO team_members (id, team_id, user_id, role) VALUES (?, ?, ?, 'admin')", randomUUID(), tteam, tu1);
+  run("INSERT INTO team_members (id, team_id, user_id, role) VALUES (?, ?, ?, 'member')", randomUUID(), tteam, tu2);
+  run("INSERT INTO projects (id, team_id, name) VALUES (?, ?, ?)", tproj, tteam, "V23项目");
+  const shared = randomUUID();
+  run("INSERT INTO tasks (id, project_id, title, difficulty, urgency, status) VALUES (?, ?, ?, 3, 2, 'todo')", shared, tproj, "共同任务");
+  run("INSERT INTO task_assignees (id, task_id, user_id) VALUES (?, ?, ?)", randomUUID(), shared, tu1);
+  run("INSERT INTO task_assignees (id, task_id, user_id) VALUES (?, ?, ?)", randomUUID(), shared, tu2);
+  run("UPDATE tasks SET status = 'done', updated_at = datetime('now') WHERE id = ?", shared);
+
+  let wr = getWeeklyReport(tproj, "week")!;
+  check("共同完成任务：周报完成 1 项 5 点",
+    wr.doneTasks === 1 && wr.doneWeight === 5, { doneTasks: wr.doneTasks, doneWeight: wr.doneWeight });
+  check("共同完成任务：两位负责人各分 2.5 点、各完成 1 项",
+    wr.memberStats.find((m) => m.userId === tu1)?.doneWeight === 2.5 &&
+      wr.memberStats.find((m) => m.userId === tu2)?.doneWeight === 2.5 &&
+      wr.memberStats.find((m) => m.userId === tu2)?.doneTasks === 1, wr.memberStats);
+  check("工作台本周完成数与周报一致（两位负责人都算 1 项）",
+    getMyWeekDone(tu1).thisWeek === 1 && getMyWeekDone(tu2).thisWeek === 1);
+
+  // 改星级后历史周报点数不变（完成时快照 5 点，改后 10 点）
+  run("UPDATE tasks SET difficulty = 5, urgency = 5, updated_at = datetime('now') WHERE id = ?", shared);
+  wr = getWeeklyReport(tproj, "week")!;
+  check("之后改星级，历史周报仍按完成时 5 点计", wr.doneWeight === 5, wr.doneWeight);
+
+  // 改回进行中后，历史周报的完成记录不消失
+  run("UPDATE tasks SET status = 'doing', updated_at = datetime('now') WHERE id = ?", shared);
+  wr = getWeeklyReport(tproj, "week")!;
+  check("之后改回进行中，历史周报仍保留完成 1 项 5 点",
+    wr.doneTasks === 1 && wr.doneWeight === 5, { doneTasks: wr.doneTasks, doneWeight: wr.doneWeight });
+
+  // 统计：加权分段
+  const st = getProjectStats(tproj);
+  check("项目统计按加权点数给出各状态分段",
+    st.totalWeight === 10 && st.weights.doing === 10 && st.weights.done === 0, st);
+
+  // 逾期未完成任务：燃尽图不能判「领先计划」
+  const overdueTask = randomUUID();
+  run("INSERT INTO tasks (id, project_id, title, difficulty, urgency, status, due_date) VALUES (?, ?, ?, 1, 1, 'todo', ?)",
+    overdueTask, tproj, "昨天就到期", addDaysToDate(localToday(), -1));
+  const bd = getBurndown(tproj)!;
+  check("存在逾期未完成任务时燃尽图为进度告急", bd.state === "danger", bd.state);
+
+  // 待审核任务不再算逾期，也不出现在截止提醒里
+  run("UPDATE tasks SET status = 'review' WHERE id = ?", overdueTask);
+  check("待审核任务不进入截止提醒（不标逾期）",
+    !getReminders(tu1, addDaysToDate(localToday(), 2)).some((r) => r.taskId === overdueTask));
+  wr = getWeeklyReport(tproj, "week")!;
+  check("待审核任务在周报中只算待审核、不算逾期",
+    wr.reviewing.some((r) => r.id === overdueTask) && !wr.overdue.some((r) => r.id === overdueTask));
+
+  // 非 review 的 submitted 事件不再显示
+  run("INSERT INTO task_events (id, task_id, user_id, kind) VALUES (?, ?, ?, 'submitted')", randomUUID(), overdueTask, tu1);
+  check("review 状态可见 submitted 事件", getReviewEvents(tu1).some((e) => e.taskId === overdueTask));
+  run("UPDATE tasks SET status = 'done' WHERE id = ?", overdueTask);
+  check("任务完成/打回后 submitted 事件不再下发", !getReviewEvents(tu1).some((e) => e.taskId === overdueTask));
+
+  // 单任务详情：非负责人也可按任务 ID 查看（聊天室任务链接）
+  const detail = getProjectTaskDetail(tproj, shared);
+  check("单任务详情可供聊天室链接定向查看", detail?.title === "共同任务" && detail.assignees.length === 2);
+  check("管理员待审核任务查询可调用", Array.isArray(getAdminPendingReviewTasks(tu1)));
+
+  // 日历同日排序：只填结束时间 08:00 的日程应排在 09:30 / 15:30 之前
+  const day = localToday();
+  const evEndOnly = randomUUID();
+  const evLate = randomUUID();
+  run("INSERT INTO calendar_events (id, user_id, title, date, start_time, end_time) VALUES (?, ?, ?, ?, NULL, '08:00')", evEndOnly, tu1, "早八结束", day);
+  run("INSERT INTO calendar_events (id, user_id, title, date, start_time, end_time) VALUES (?, ?, ?, ?, '15:30', NULL)", evLate, tu1, "下午三点半", day);
+  const dayEvs = getMonthEvents(tu1, day.slice(0, 7)).filter((e) => e.date === day).map((e) => e.title);
+  check("同日日程按有效时间排序（08:00 结束的最前）", dayEvs.indexOf("早八结束") < dayEvs.indexOf("下午三点半"), dayEvs);
+}
 
 console.log(`\n结果：通过 ${passed} / ${failed + passed}`);
 process.exit(failed > 0 ? 1 : 0);

@@ -146,7 +146,7 @@ export function getMonthEvents(userId: string, month: string): CalendarEvent[] {
             end_time AS endTime, color
      FROM calendar_events
      WHERE user_id = ? AND date BETWEEN ? AND ?
-     ORDER BY start_time IS NULL, start_time, created_at`,
+     ORDER BY COALESCE(start_time, end_time, ''), created_at`,
     userId,
     start,
     end
@@ -181,7 +181,7 @@ export function getDayEvents(userId: string, date: string): CalendarEvent[] {
             end_time AS endTime, color
      FROM calendar_events
      WHERE user_id = ? AND date = ?
-     ORDER BY start_time IS NULL DESC, start_time, created_at`,
+     ORDER BY COALESCE(start_time, end_time, ''), created_at`,
     userId,
     date
   );

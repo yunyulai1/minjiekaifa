@@ -81,7 +81,7 @@ export default async function MyTasksPage({
       ) : (
         <ul className="space-y-3">
           {shown.map((t) => {
-            const overdue = dueState(t.dueDate, t.status === "done");
+            const overdue = dueState(t.dueDate, t.status === "done" || t.status === "review");
             const coAssignees = t.assignees.filter((a) => a.id !== user.id);
             return (
               <li
@@ -130,7 +130,7 @@ export default async function MyTasksPage({
                       <span className="ml-1 font-medium text-red-500">
                         已逾期 {overdue} 天
                       </span>
-                    ) : t.status !== "done" && t.dueDate === todayStr ? (
+                    ) : t.status !== "done" && t.status !== "review" && t.dueDate === todayStr ? (
                       <span className="ml-1 font-medium text-red-500">今日截止</span>
                     ) : null}
                   </span>

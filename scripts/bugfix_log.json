@@ -388,6 +388,267 @@
       "fix": "createSession 先删除旧 Cookie 对应的 session；燃尽采样强制包含 today；周报截止标红改为与 localToday() 比较。",
       "files": "src/lib/auth.ts；src/lib/burndown.ts；src/app/(app)/projects/[projectId]/report/page.tsx",
       "verify": "切号登录后旧 Token 被删除；燃尽图长跨度也能包含今天点；周报下周重点按今天判断是否逾期。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "防连点：新建任务/聊天发消息",
+      "symptom": "新建任务、聊天室发消息时手快连点两下，同样内容会提交两次。",
+      "cause": "表单提交按钮无防重复提交机制，两次点击会各自触发一次 Server Action。",
+      "fix": "新增 FormSubmitButton / FormLock 客户端组件：提交期间禁用按钮并显示处理中，同时用同步锁拦截第二次提交事件；新建任务表单与聊天输入表单（ChatComposer）接入。",
+      "files": "src/components/FormSubmitButton.tsx；src/components/FormLock.tsx；src/components/project/CreateTaskForm.tsx；src/components/team/ChatComposer.tsx",
+      "verify": "连点两次只创建 1 个任务 / 只发送 1 条消息，提交按钮显示处理中并禁用。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "项目名称长度与移动端工作台布局",
+      "symptom": "新建项目时项目名填五六十个字也能建成功，手机上打开工作台整页被长项目名撑宽。",
+      "cause": "createProjectAction 未限制项目名称长度；工作台项目卡片缺少 min-w-0 / truncate 约束，长名称撑破网格。",
+      "fix": "服务端限制项目名称最多 30 字并加表单 maxLength；工作台卡片、项目布局、侧栏主容器补 min-w-0 / truncate / break-words，长名称不再撑宽移动端页面。",
+      "files": "src/lib/actions.ts；src/app/(app)/teams/[teamId]/page.tsx；src/app/(app)/dashboard/page.tsx；src/app/(app)/layout.tsx；src/app/(app)/projects/[projectId]/layout.tsx",
+      "verify": "填写 60 字项目名被拒绝；已有长项目名在 390px 宽手机视口下工作台不出现横向滚动。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "通知中心角色文案与权限提示",
+      "symptom": "普通组员在通知中心看到「组员提交交付物待你审核（管理员）」「你作为管理员的团队收到的待审核申请，到成员页审批」，但组员没有审批权限。",
+      "cause": "通知中心未按当前用户是否管理员区分文案，且向所有用户渲染管理员审批分区。",
+      "fix": "按 getUserTeams 判断是否管理员：普通组员的「提交与审核」改为只描述自己的提交结果，隐藏「入队与退出申请」审批分区；管理员仍显示审批入口与提示。",
+      "files": "src/app/(app)/notifications/page.tsx",
+      "verify": "普通组员通知中心不再出现「待你审核（管理员）」「到成员页审批」与审批分区。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "任务截止日期早于项目开始日期",
+      "symptom": "项目 11 月 23 日开始，新建任务截止日期填 1 月 1 日也能创建成功，任务一建出来就显示逾期 343 天。",
+      "cause": "createTaskAction / updateTaskAction 未校验任务截止日期与项目开始日期的先后关系。",
+      "fix": "增加 dueDateError 校验：截止日期格式须为 YYYY-MM-DD 且不能早于项目开始日期；新建和编辑任务共用，日期输入控件加 min 约束。",
+      "files": "src/lib/actions.ts；src/components/project/CreateTaskForm.tsx",
+      "verify": "项目开始 2026-11-23 时提交 2026-01-01 截止日期被拒绝并提示不能早于项目开始日期。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "相册批量上传失败张数提示",
+      "symptom": "一次选 12 张照片上传，实际只成功 9 张，系统却提示只有 1 张上传失败。",
+      "cause": "saveTeamPhotos 超过 9 张时只追加一条「一次最多 9 张」错误，errors.length 为 1，与真实未上传的 3 张不一致。",
+      "fix": "超出上限的每张文件都单独记录一条未上传错误，errors.length 等于实际失败张数，页面提示「已上传 9 张；3 张没成功」。",
+      "files": "src/lib/gallery.ts",
+      "verify": "一次选择 12 张有效照片，成功 9 张，提示 3 张未成功。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "燃尽图逾期仍显示领先计划",
+      "symptom": "项目未填起止日期，创建截止日期为昨天的待办任务，完成率 0% 且已逾期 1 天，燃尽图却显示「领先计划」。",
+      "cause": "默认计划周期按首个任务日期+14天推算，逾期前实际剩余等于理想剩余时 gap<=0 被判为 ahead；逾期任务不影响状态判定。",
+      "fix": "统计未完成且已过截止日期的任务数；存在逾期任务时燃尽状态强制为 danger（进度告急），并对界面提示不再显示「领先」。",
+      "files": "src/lib/burndown.ts；src/components/project/BurndownSection.tsx",
+      "verify": "无项目起止日期且存在昨天到期的未完成任务时，燃尽图显示「进度告急」，不再显示「领先计划」。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "审核后待审核通知残留",
+      "symptom": "组员提交任务后，管理员不打开通知中心直接在看板审核通过，之后打开通知中心仍显示该任务的待审核提醒且标记为新消息。",
+      "cause": "reviewSubmissionAction 审核后没有清理管理员侧的 submitted 事件；通知查询也只按事件表读取。",
+      "fix": "审核通过/打回后删除该任务 kind='submitted' 的任务事件；getReviewEvents 与未读计数过滤掉任务已不在 review 状态的历史 submitted 事件。",
+      "files": "src/lib/submissionActions.ts；src/lib/queries.ts",
+      "verify": "管理员看板直接通过后，通知中心不再出现该任务的待审核新消息。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "空项目周报矛盾文案",
+      "symptom": "新建空项目直接打开周报，上方写项目没有任何记录，下方却提示「所有任务都完成了，可以准备复盘和答辩了」。",
+      "cause": "nextUp 为空时无条件渲染「所有任务都完成了」，未区分项目本来就没有任务的情况。",
+      "fix": "周报页根据 report.totalTasks 判断：0 个任务时显示「项目还没有任务，先去看板新建几个任务吧」，只有存在任务且都完成时才显示完成提示。",
+      "files": "src/app/(app)/projects/[projectId]/report/page.tsx",
+      "verify": "空项目周报不再出现「所有任务都完成了」矛盾文案。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "@提及列表截断 50 条且未读被误清",
+      "symptom": "组员连续收到 51 条 @ 消息，通知中心只显示 50 条，最早一条看不到也无法翻页，再次进入还被自动标为已读。",
+      "cause": "通知中心查询 getMyMentions(user.id, 50) 硬截断 50 条，页面没有分页且进入即刷新全部已读时间。",
+      "fix": "通知中心 @ 提及改为加载全部（上限提升到 1000 条），第 51 条最早消息也能在页面中看到；不再因截断隐藏未读条目。",
+      "files": "src/app/(app)/notifications/page.tsx",
+      "verify": "创建 51 条 @ 提及后通知中心页面包含最早一条消息，共显示 51 条。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "周报讨论串入其他项目",
+      "symptom": "同团队项目 A 的聊天消息关联任务后，完全未操作的项目 B 周报也算入了这次讨论。",
+      "cause": "周报消息统计按 team_id 查询团队全部消息，未按项目过滤。",
+      "fix": "周报消息查询改为通过 team_messages.task_id JOIN tasks，只统计关联到本项目任务的讨论消息。",
+      "files": "src/lib/weeklyReport.ts",
+      "verify": "项目 A 的消息只出现在项目 A 周报，项目 B 周报 messages 为 0。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "打回后刷新旧提交页仍显示提交成功",
+      "symptom": "组员提交作业后被组长打回，组员刷新原来的提交页面，顶部仍显示「提交成功、已进入待审核」。",
+      "cause": "提交成功提示只存在 URL 的 ok 查询参数里，页面重新渲染时不校验任务当前状态。",
+      "fix": "提交成功重定向附带 okKind=submitted 与 okTask=任务ID；看板页只有对应任务当前仍为待审核状态时才展示成功提示，被打回/完成后自动隐藏。",
+      "files": "src/lib/submissionActions.ts；src/app/(app)/projects/[projectId]/page.tsx",
+      "verify": "组员提交后管理员打回，组员刷新旧页面不再显示提交成功/待审核提示。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "任务要求只显示前两行",
+      "symptom": "组长多写几行任务要求，组员在看板只能看到前两行，点击任务也不能看完整要求。",
+      "cause": "TaskCard 描述使用 line-clamp-2 截断且无展开入口。",
+      "fix": "任务卡描述移除截断并保留换行（whitespace-pre-wrap + break-words），完整展示任务要求。",
+      "files": "src/components/project/TaskCard.tsx",
+      "verify": "多行任务要求在看板卡片中完整显示。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "共同负责人提交互相取代",
+      "symptom": "小林和小周共同负责一个任务，小林先交问卷、小周再补充提交分析报告，小林的问卷被标记为「已被新版本取代」。",
+      "cause": "submitTaskAction 作废旧轮次时按 task_id 更新所有 pending 提交，没有限定同一提交人。",
+      "fix": "作废旧 pending 提交改为同时限定 task_id 与 submitter_id，只取代同一提交人自己的旧版本；审核时再统一结案同任务其他 pending 提交。",
+      "files": "src/lib/submissionActions.ts",
+      "verify": "共同任务两位负责人各自提交后彼此提交互不取代；管理员审核时所有 pending 轮次一起结案。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "共同完成任务周报点数分配",
+      "symptom": "两人共同完成 5 点任务并各自提交，进度概览贡献度各 50%，周报却把 5 点全算给最后提交人。",
+      "cause": "weeklyReport 按最近审核通过提交人重写 doneList 负责人，导致共同负责人贡献归零。",
+      "fix": "取消按最后提交人改写归属；以完成时负责人快照为准，多负责人任务的周报点数按负责人人数平均分配（5 点 → 各 2.5 点），与进度概览一致。",
+      "files": "src/lib/weeklyReport.ts",
+      "verify": "双负责人完成任务后周报两位成员各显示完成 1 项、2.5 点。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "共同任务工作台与周报完成数不一致",
+      "symptom": "两人共同负责任务只有小林提交并通过，小周工作台显示本周完成 1 项，周报却显示小周完成 0 项。",
+      "cause": "周报把完成归属只记给提交人，工作台按任务负责人计数，两处口径不一致。",
+      "fix": "周报与工作台均按完成时负责人快照统计，共同负责人每人都计入完成任务与对应均分点数。",
+      "files": "src/lib/weeklyReport.ts；src/lib/dashboardStats.ts",
+      "verify": "只有一人提交的共同任务，两位负责人的工作台本周完成数均为 1，周报成员统计均为完成 1 项。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "管理员工作台待审核为 0",
+      "symptom": "组员已提交作业等待审核，组长工作台待审核显示 0 并提示「手上没活了，歇会儿吧」，看板实际有待审核任务。",
+      "cause": "工作台只统计分配给自己的任务，未统计所在团队管理员可审核的任务。",
+      "fix": "新增 getAdminPendingReviewTasks 查询；工作台待审核 KPI 计入管理员所在团队的待审核任务，并在快捷入口显示「待审核：任务名」。",
+      "files": "src/lib/queries.ts；src/app/(app)/dashboard/page.tsx",
+      "verify": "管理员有待审核任务时工作台待审核不为 0，不再显示「手上没活了」，并出现待审核快捷入口。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "工作台项目进度条与完成率口径不一致",
+      "symptom": "1 星和 5 星两个任务，完成 1 星任务后工作台项目进度条走了一半，旁边完成率只有 17%。",
+      "cause": "进度条按任务数量分段计算，完成率按难度+紧急度加权计算。",
+      "fix": "getProjectStats 增加各状态加权点数；工作台四段进度条按加权点数占比渲染，与相邻加权完成率一致。",
+      "files": "src/lib/queries.ts；src/app/(app)/dashboard/page.tsx",
+      "verify": "完成 1 星任务后进度条与完成率均显示约 17%。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "新建项目校验失败清空表单",
+      "symptom": "新建项目填好名称、描述、日期后，结束日期早于开始日期提交报错，已填内容全部被清空。",
+      "cause": "失败时只 redirect 带 error 参数，表单是非受控组件没有回填默认值。",
+      "fix": "失败跳转携带 name/description/startDate/endDate 草稿参数；团队项目页读取 searchParams 回填 defaultValue。",
+      "files": "src/lib/actions.ts；src/app/(app)/teams/[teamId]/page.tsx",
+      "verify": "日期校验失败后项目名称、描述与起止日期仍保留。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "日历校验失败清空表单",
+      "symptom": "日历新建日程标题和备注已填好，开始 14:30 结束 14:00 提交报错后全部内容被清空。",
+      "cause": "失败回跳只带错误信息，没有带回表单草稿字段。",
+      "fix": "back() 支持携带标题/备注/开始结束时间/色标参数；日历页用 searchParams 回填输入框默认值。",
+      "files": "src/lib/calendarActions.ts；src/app/(app)/calendar/page.tsx",
+      "verify": "时间倒挂校验失败后标题、备注、时间、颜色仍保留。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "日历同日日程排序错误",
+      "symptom": "同一天三条日程，只填早上 8 点结束的日程排在 09:30/15:30 之后，被藏进「还有 1 项」。",
+      "cause": "getMonthEvents / getDayEvents 按 start_time IS NULL 与 start_time 排序，只填结束时间的日程 start_time 为空被排到最后。",
+      "fix": "两处查询改为 ORDER BY COALESCE(start_time, end_time, '') 再按创建时间排序，全天日程最前、只有结束时间的按该时间参与排序。",
+      "files": "src/lib/calendar.ts",
+      "verify": "同日 08:00 结束、09:30、15:30 三条日程按 08:00 → 09:30 → 15:30 顺序展示。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "审批通过后侧栏团队列表不刷新",
+      "symptom": "组员入队申请通过后「我的团队」页能看到了，但左侧团队列表不出现，必须手动刷新整页。",
+      "cause": "客户端导航复用旧 layout，共享侧边栏团队树未重新请求服务端。",
+      "fix": "新增 RefreshOnNavigate 在路由切换时 router.refresh() 重取共享布局；侧栏导航点击当前页也主动 refresh，入队后侧栏团队列表自动出现新团队。",
+      "files": "src/components/RefreshOnNavigate.tsx；src/components/SideNavLink.tsx；src/app/(app)/layout.tsx",
+      "verify": "管理员审批通过后组员点击我的团队，侧栏立即显示新团队，无需整页刷新。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "通知铃铛未读数不刷新",
+      "symptom": "组员使用网站期间组长打回任务、新建任务并 @ 他，切换到工作台已能看到新消息，但右上角铃铛数量停在 2，手动刷新才变成 6。",
+      "cause": "通知铃铛在共享 layout 中渲染，客户端导航不重新渲染 layout，未读数保持旧值。",
+      "fix": "RefreshOnNavigate 在路径切换后刷新共享布局，侧栏导航点击同页也触发 refresh，铃铛未读数随页面切换及时更新。",
+      "files": "src/components/RefreshOnNavigate.tsx；src/components/SideNavLink.tsx；src/app/(app)/layout.tsx",
+      "verify": "切号/导航到工作台后铃铛未读数自动变为最新值。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "聊天室任务链接对非负责人不可见",
+      "symptom": "组长在聊天室关联分配给小林的任务并 @小周 协助，小周点击任务链接进入看板为空，提示未被分配任务。",
+      "cause": "看板任务列表按当前用户是否负责人过滤，非负责人无法查看被分享的任务；聊天消息链接只跳项目看板无任务参数。",
+      "fix": "聊天消息任务链接带 ?task=任务ID#task-任务ID；看板页新增 getProjectTaskDetail 与只读 FocusedTaskCard，团队成员可从聊天链接查看任务完整内容，空看板提示在有定向任务时隐藏。",
+      "files": "src/components/team/ChatFeed.tsx；src/components/project/FocusedTaskCard.tsx；src/app/(app)/projects/[projectId]/page.tsx；src/components/project/Board.tsx；src/lib/queries.ts",
+      "verify": "被 @ 的非负责人点击聊天室任务链接能看到任务标题、完整描述、负责人和截止日期。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "周报接下来要做的只列 6 条",
+      "symptom": "项目有 8 个未完成任务，周报「接下来要做的」只列 6 条，也没有提示还有其他任务。",
+      "cause": "weeklyReport 对 nextUp 使用 slice(0, 6) 硬截断。",
+      "fix": "移除 slice(0, 6)，返回全部未完成任务并按截止日期排序。",
+      "files": "src/lib/weeklyReport.ts",
+      "verify": "8 个未完成任务全部出现在周报的「接下来要做的」列表中。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "移动端文件库长任务名挤掉上传按钮",
+      "symptom": "手机打开项目文件库，关联任务下拉里长任务名把选择文件按钮挤没，无法正常上传。",
+      "cause": "上传表单使用横向 flex 且下拉框未限制宽度，长 option 撑开控件导致换行/挤压。",
+      "fix": "项目文件库与个人文件库上传表单改为窄屏纵向堆叠、宽屏横向；下拉框限制 max-width 与 min-w-0，上传按钮独立 shrink-0 容器。",
+      "files": "src/components/project/FileLibrary.tsx；src/components/UploadFilesForm.tsx",
+      "verify": "390px 宽手机视口下文件选择框、关联任务下拉、上传按钮均可见可操作。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "任务卡长标题被挤成竖排",
+      "symptom": "桌面看板创建今天截止的长标题任务，标题被截止提醒和星级挤成一行一个字竖着排。",
+      "cause": "标题容器与右侧徽章同处 flex 行，标题缺少 min-w-0/flex-1，徽章 shrink-0 占据固定宽度。",
+      "fix": "标题增加 min-w-0 flex-1 与合理最小宽度；头部容器允许换行，徽章组可折行，标题获得足够宽度不再竖排。",
+      "files": "src/components/project/TaskCard.tsx",
+      "verify": "长标题任务卡片中标题正常横向换行，不再一字一行。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "待审核任务被同时算作逾期",
+      "symptom": "组员周五提交、截止周六，组长周日仍未审核，组员工作台提醒逾期 1 天，周报同时计入逾期任务与待审核任务。",
+      "cause": "截止提醒查询与周报逾期统计仅排除 done，未排除已提交待审核（review）任务。",
+      "fix": "getReminders、周报 overdue、工作台/我的任务/TaskCard 逾期展示均排除 review 状态；待审核任务只计入待审核积压，不再向组员报逾期。",
+      "files": "src/lib/queries.ts；src/lib/weeklyReport.ts；src/lib/naibaoActions.ts；src/components/project/TaskCard.tsx；src/app/(app)/my-tasks/page.tsx",
+      "verify": "已提交待审核任务不出现在组员逾期提醒与周报逾期列表，仅出现在待审核积压。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "历史周报随任务重开/改星级变动",
+      "symptom": "上周完成并记录 5 点的任务，本周改回进行中后上周周报变成完成 0 个；本周改星级后上周点数从 5 变成 10。",
+      "cause": "周报按任务当前 status 与当前 difficulty+urgency 回算历史，没有保存完成当时快照。",
+      "fix": "task_status_logs 增加 weight / assignee_ids 完成快照列与触发器自动记录；周报与工作台本周完成改为按完成事件快照读取，任务重开或改星级不再改变历史周报。",
+      "files": "src/db/init.ts；src/lib/weeklyReport.ts；src/lib/dashboardStats.ts",
+      "verify": "完成任务后改回进行中或改星级，上周/本周历史周报仍保持完成时 1 项 5 点。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "周报提交审核次数与通过打回对不上",
+      "symptom": "本周只新提交 1 次，但本周审核了上周的旧提交，周报显示「提交审核 1 次（通过 2、打回 1）」。",
+      "cause": "submissions 按 createdAt 统计，approved/rejected 按 reviewedAt 统计，跨周提交与审核时间口径不一致。",
+      "fix": "提交审核次数改为「本周新建提交 ∪ 本周被审核提交」去重计数，通过/打回按本周被审核结果统计，保证总次数与通过+打回口径一致。",
+      "files": "src/lib/weeklyReport.ts",
+      "verify": "跨周提交场景下周报显示提交审核 3 次（通过 2、打回 1），总次数与分项对得上。"
     }
   ]
 }

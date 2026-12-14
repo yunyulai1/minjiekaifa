@@ -159,18 +159,6 @@ export function getWeeklyReport(
     (Number(t.difficulty) || 0) + (Number(t.urgency) || 0);
 
   /* ---------- 完成日期（三级回退，与燃尽图一致） ---------- */
-  const loggedDone = new Map<string, string>();
-  for (const row of all<{ taskId: string; at: string }>(
-    `SELECT l.task_id AS taskId, MAX(l.changed_at) AS at
-     FROM task_status_logs l
-     JOIN tasks t ON t.id = l.task_id
-     WHERE t.project_id = ? AND l.to_status = 'done'
-     GROUP BY l.task_id`,
-    projectId
-  )) {
-    loggedDone.set(row.taskId, row.at);
-  }
-
   const approvedAt = new Map<string, string>();
   for (const row of all<{ taskId: string; at: string }>(
     `SELECT e.task_id AS taskId, MAX(e.created_at) AS at
@@ -183,27 +171,85 @@ export function getWeeklyReport(
     approvedAt.set(row.taskId, row.at);
   }
 
-  const doneDateOf = (t: { id: string; updatedAt: string }) =>
-    localDateKey(loggedDone.get(t.id) ?? approvedAt.get(t.id) ?? t.updatedAt);
+  /* ---------- 本周完成：读取完成事件快照，历史不随当前状态/星级变动 ---------- */
+  // task_status_logs 的每条 to_status='done' 记录代表一次完成事件；
+  // weight / assignee_ids 是完成当时的快照（旧数据为空时回退到当前值）。
+  // 任务之后被改回进行中、或被改星级，都不会抹掉/改动已经发生的历史完成记录。
+  const taskById = new Map(tasks.map((t) => [t.id, t]));
+  const userNames = new Map(
+    all<{ id: string; name: string }>("SELECT id, name FROM users").map((u) => [u.id, u.name])
+  );
+  type CompletionEvent = {
+    taskId: string;
+    date: string;
+    weight: number;
+    assigneeIds: string[];
+  };
+  const doneLogs = all<{
+    taskId: string;
+    changedAt: string;
+    weight: number | null;
+    assigneeIds: string | null;
+  }>(
+    `SELECT l.task_id AS taskId, l.changed_at AS changedAt,
+            l.weight AS weight, l.assignee_ids AS assigneeIds
+     FROM task_status_logs l
+     JOIN tasks t ON t.id = l.task_id
+     WHERE t.project_id = ? AND l.to_status = 'done'
+     ORDER BY l.changed_at ASC`,
+    projectId
+  );
+  const tasksWithDoneLog = new Set<string>();
+  // 同一任务同一周内多次 完成→重开→再完成，只按该周最近一次完成事件记一次
+  const completionEventsOfRange = new Map<string, CompletionEvent>();
+  for (const row of doneLogs) {
+    tasksWithDoneLog.add(row.taskId);
+    const t = taskById.get(row.taskId);
+    if (!t || !existedByEnd(t)) continue;
+    const date = localDateKey(row.changedAt);
+    if (!inRange(date)) continue;
+    const snapshotIds = row.assigneeIds
+      ? row.assigneeIds.split(",").filter(Boolean)
+      : [];
+    const ids =
+      snapshotIds.length > 0
+        ? snapshotIds
+        : (assigneesOf.get(t.id) ?? []).map((a) => a.userId);
+    completionEventsOfRange.set(row.taskId, {
+      taskId: t.id,
+      date,
+      weight: row.weight != null ? Number(row.weight) : weightOf(t),
+      assigneeIds: ids,
+    });
+  }
+  // 老数据/直接写入 done 且没有状态日志的任务：退回审核通过时间/更新时间近似
+  for (const t of tasks) {
+    if (t.status !== "done" || tasksWithDoneLog.has(t.id)) continue;
+    if (!existedByEnd(t)) continue;
+    const date = localDateKey(approvedAt.get(t.id) ?? t.updatedAt);
+    if (!inRange(date)) continue;
+    completionEventsOfRange.set(t.id, {
+      taskId: t.id,
+      date,
+      weight: weightOf(t),
+      assigneeIds: (assigneesOf.get(t.id) ?? []).map((a) => a.userId),
+    });
+  }
 
-  /* ---------- 本周完成 ---------- */
   const doneList: ReportTaskItem[] = [];
   let doneWeight = 0;
-  for (const t of tasks) {
-    if (t.status !== "done") continue;
-    if (!existedByEnd(t)) continue;
-    const date = doneDateOf(t);
-    if (!inRange(date)) continue;
-    const owners = assigneesOf.get(t.id) ?? [];
+  for (const ev of completionEventsOfRange.values()) {
+    const t = taskById.get(ev.taskId);
+    if (!t) continue;
     doneList.push({
       id: t.id,
       title: t.title,
-      assignees: owners.map((a) => a.name),
-      assigneeIds: owners.map((a) => a.userId),
-      weight: weightOf(t),
-      date,
+      assignees: ev.assigneeIds.map((id) => userNames.get(id) ?? "未知成员"),
+      assigneeIds: ev.assigneeIds,
+      weight: ev.weight,
+      date: ev.date,
     });
-    doneWeight += weightOf(t);
+    doneWeight += ev.weight;
   }
   doneList.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
@@ -235,38 +281,15 @@ export function getWeeklyReport(
   let approved = 0;
   let rejected = 0;
   for (const s of subs) {
-    if (inRange(localDateKey(s.createdAt))) submissions++;
+    // 本周提交审核次数 = 本周新建的提交轮次 ∪ 本周被审核的提交轮次，
+    // 保证「提交次数」与「通过 + 打回」口径一致（跨周提交、本周才审核的也计入）。
+    const createdIn = inRange(localDateKey(s.createdAt));
     const reviewedDate = s.reviewedAt ? localDateKey(s.reviewedAt) : null;
-    if (reviewedDate && inRange(reviewedDate)) {
+    const reviewedIn = !!reviewedDate && inRange(reviewedDate);
+    if (createdIn || reviewedIn) submissions++;
+    if (reviewedIn) {
       if (s.status === "approved") approved++;
       else if (s.status === "rejected") rejected++;
-    }
-  }
-
-  /* ---------- 完成归属：优先算给真正提交并通过审核的人 ---------- */
-  // 任务完成后再改负责人，周报的历史分数不能跟着新负责人跑：
-  // 以本周最近一次「审核通过」的提交人为准；没有提交记录（直接标记完成）才回退到当前负责人。
-  const approvedContributor = new Map<
-    string,
-    { userId: string; name: string; reviewedAt: string }
-  >();
-  for (const s of subs) {
-    if (s.status !== "approved" || !s.reviewedAt) continue;
-    if (!inRange(localDateKey(s.reviewedAt))) continue;
-    const cur = approvedContributor.get(s.taskId);
-    if (!cur || s.reviewedAt >= cur.reviewedAt) {
-      approvedContributor.set(s.taskId, {
-        userId: s.submitterId,
-        name: s.submitterName,
-        reviewedAt: s.reviewedAt,
-      });
-    }
-  }
-  for (const item of doneList) {
-    const contributor = approvedContributor.get(item.id);
-    if (contributor) {
-      item.assigneeIds = [contributor.userId];
-      item.assignees = [contributor.name];
     }
   }
 
@@ -282,10 +305,13 @@ export function getWeeklyReport(
      WHERE t.project_id = ?`,
     projectId
   );
+  // 只统计关联到本项目任务的讨论消息；同一团队其他项目的聊天不能串进本项目周报
   const messages = all<{ userId: string; createdAt: string }>(
-    `SELECT user_id AS userId, created_at AS createdAt
-     FROM team_messages WHERE team_id = ?`,
-    project.teamId
+    `SELECT m.user_id AS userId, m.created_at AS createdAt
+     FROM team_messages m
+     JOIN tasks t ON t.id = m.task_id
+     WHERE t.project_id = ?`,
+    projectId
   );
 
   let fileCount = 0;
@@ -340,12 +366,17 @@ export function getWeeklyReport(
 
   const memberStats: ReportMemberStat[] = members.map((m) => {
     const done = doneList.filter((t) => t.assigneeIds.includes(m.userId));
+    // 多负责人共同完成的任务，点数按负责人人数平均分配（与进度概览的贡献度口径一致）
+    const shareWeight = done.reduce(
+      (s, t) => s + t.weight / Math.max(1, t.assigneeIds.length),
+      0
+    );
     return {
       userId: m.userId,
       name: m.name,
       role: m.role,
       doneTasks: done.length,
-      doneWeight: done.reduce((s, t) => s + t.weight, 0),
+      doneWeight: Math.round(shareWeight * 100) / 100,
       files: filesBy.get(m.userId) ?? 0,
       comments: commentsBy.get(m.userId) ?? 0,
       messages: messagesBy.get(m.userId) ?? 0,
@@ -356,7 +387,8 @@ export function getWeeklyReport(
   const overdue: ReportRiskItem[] = [];
   for (const t of tasks) {
     if (!existedByEnd(t)) continue;
-    if (t.status === "done" || !t.dueDate || t.dueDate >= today) continue;
+    // 已提交待审核（review）的任务责任在审核方，不再算作组员的逾期任务
+    if (t.status === "done" || t.status === "review" || !t.dueDate || t.dueDate >= today) continue;
     const days = Math.floor((Date.parse(today) - Date.parse(t.dueDate)) / 86400000);
     overdue.push({
       id: t.id,
@@ -422,7 +454,6 @@ export function getWeeklyReport(
       if (b.dueDate) return 1;
       return weightOf(b) - weightOf(a);
     })
-    .slice(0, 6)
     .map((t) => ({
       id: t.id,
       title: t.title,

@@ -74,13 +74,21 @@ export default function BurndownSection({ projectId }: { projectId: string }) {
               <div className="text-xs text-slate-500 dark:text-slate-400">与理想线相比</div>
               <div
                 className={`mt-0.5 text-lg font-bold ${
-                  data.gap > 0
-                    ? "text-amber-600 dark:text-amber-400"
-                    : "text-emerald-600 dark:text-emerald-400"
+                  data.state === "danger"
+                    ? "text-red-600 dark:text-red-400"
+                    : data.gap > 0
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-emerald-600 dark:text-emerald-400"
                 }`}
               >
-                {data.gap > 0 ? `落后 ${data.gap}` : data.gap < 0 ? `领先 ${-data.gap}` : "持平"}
-                <span className="ml-1 text-xs font-normal text-slate-400">点</span>
+                {data.overdueCount > 0 && data.gap <= 0
+                  ? `有 ${data.overdueCount} 个逾期任务`
+                  : (
+                    <>
+                      {data.gap > 0 ? `落后 ${data.gap}` : data.gap < 0 ? `领先 ${-data.gap}` : "持平"}
+                      <span className="ml-1 text-xs font-normal text-slate-400">点</span>
+                    </>
+                  )}
               </div>
             </div>
             <div className="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60">

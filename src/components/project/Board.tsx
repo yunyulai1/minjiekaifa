@@ -54,6 +54,7 @@ export default function Board({
   isAdmin,
   members,
   prereqTasks,
+  hasFocusedTask = false,
 }: {
   tasks: TaskWithLinks[];
   comments: CommentWithUser[];
@@ -62,6 +63,7 @@ export default function Board({
   isAdmin: boolean;
   members: Array<{ id: string; name: string }>;
   prereqTasks: Array<{ id: string; title: string; status: TaskStatus }>;
+  hasFocusedTask?: boolean;
 }) {
   const tasksByStatus = (status: TaskStatus) =>
     tasks.filter((t) => t.status === status);
@@ -75,7 +77,7 @@ export default function Board({
   return (
     <section>
       <h2 className="mb-3 text-base font-semibold text-slate-800 dark:text-slate-100">任务看板</h2>
-      {!isAdmin && tasks.length === 0 && (
+      {!isAdmin && tasks.length === 0 && !hasFocusedTask && (
         <p className="mb-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-400 dark:border-slate-700 dark:bg-slate-900">
           你还没有被分配任务，等待管理员派发
         </p>

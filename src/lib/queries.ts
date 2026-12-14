@@ -190,6 +190,74 @@ export function getProjectTasks(
   }));
 }
 
+/** 单个任务详情（供聊天室任务链接定向查看用；调用方须先校验项目成员身份）。
+ *  与 getProjectTasks 不同：不按「是否负责人」过滤，让被 @ 来协助的组员也能看到任务内容。 */
+export function getProjectTaskDetail(
+  projectId: string,
+  taskId: string
+): TaskWithLinks | null {
+  const task = get(
+      `SELECT t.id, t.project_id AS projectId, t.title, t.description,
+              t.assignee_id AS assigneeId, t.status, t.priority, t.due_date AS dueDate,
+              t.difficulty, t.urgency,
+              t.created_at AS createdAt, t.updated_at AS updatedAt
+       FROM tasks t
+       WHERE t.id = ? AND t.project_id = ?`
+    , taskId, projectId) as Omit<TaskWithAssignees, "assignees"> | undefined;
+  if (!task) return null;
+
+  const assignees = all(
+      `SELECT ta.task_id AS taskId, u.id, u.name
+       FROM task_assignees ta
+       JOIN users u ON u.id = ta.user_id
+       WHERE ta.task_id = ?`
+    , taskId) as Array<{ taskId: string; id: string; name: string }>;
+  const prerequisites = all(
+      `SELECT l.to_task_id AS toTaskId, l.from_task_id AS fromTaskId,
+              t.title, t.status
+       FROM task_links l
+       JOIN tasks t ON t.id = l.from_task_id
+       WHERE l.to_task_id = ?`
+    , taskId) as Array<{
+    toTaskId: string;
+    fromTaskId: string;
+    title: string;
+    status: TaskStatus;
+  }>;
+
+  return {
+    ...task,
+    assignees: assignees.map((a) => ({ id: a.id, name: a.name })),
+    prerequisites: prerequisites.map((p) => ({
+      id: p.fromTaskId,
+      title: p.title,
+      status: p.status,
+    })),
+  };
+}
+
+/** 我作为管理员的团队里，当前处于待审核状态的任务（工作台待审核 KPI / 继续处理入口用） */
+export function getAdminPendingReviewTasks(userId: string): Array<{
+  id: string;
+  title: string;
+  projectId: string;
+  projectName: string;
+}> {
+  return all(
+      `SELECT t.id, t.title, p.id AS projectId, p.name AS projectName
+       FROM tasks t
+       JOIN projects p ON p.id = t.project_id
+       JOIN team_members m ON m.team_id = p.team_id AND m.user_id = ? AND m.role = 'admin'
+       WHERE t.status = 'review'
+       ORDER BY t.updated_at ASC`
+    , userId) as Array<{
+    id: string;
+    title: string;
+    projectId: string;
+    projectName: string;
+  }>;
+}
+
 /** 项目内全部任务（标题+状态）：管理员新建/编辑任务时选前置任务的候选项 */
 export function getProjectTasksForLink(
   projectId: string
@@ -235,7 +303,10 @@ export function getProjectStats(projectId: string) {
          SUM(CASE WHEN status = 'doing' THEN 1 ELSE 0 END) AS doing,
          SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END) AS todo,
          COALESCE(SUM(difficulty + urgency), 0) AS totalWeight,
-         COALESCE(SUM(CASE WHEN status = 'done' THEN difficulty + urgency ELSE 0 END), 0) AS doneWeight
+         COALESCE(SUM(CASE WHEN status = 'done' THEN difficulty + urgency ELSE 0 END), 0) AS doneWeight,
+         COALESCE(SUM(CASE WHEN status = 'review' THEN difficulty + urgency ELSE 0 END), 0) AS reviewWeight,
+         COALESCE(SUM(CASE WHEN status = 'doing' THEN difficulty + urgency ELSE 0 END), 0) AS doingWeight,
+         COALESCE(SUM(CASE WHEN status = 'todo' THEN difficulty + urgency ELSE 0 END), 0) AS todoWeight
        FROM tasks WHERE project_id = ?`
     , projectId) as {
     total: number;
@@ -245,6 +316,9 @@ export function getProjectStats(projectId: string) {
     todo: number;
     totalWeight: number;
     doneWeight: number;
+    reviewWeight: number;
+    doingWeight: number;
+    todoWeight: number;
   };
 
   return {
@@ -253,6 +327,15 @@ export function getProjectStats(projectId: string) {
     review: row.review ?? 0,
     doing: row.doing ?? 0,
     todo: row.todo ?? 0,
+    totalWeight: row.totalWeight ?? 0,
+    doneWeight: row.doneWeight ?? 0,
+    // 四段进度条按加权点数展示，与旁边的加权完成率口径一致
+    weights: {
+      done: row.doneWeight ?? 0,
+      review: row.reviewWeight ?? 0,
+      doing: row.doingWeight ?? 0,
+      todo: row.todoWeight ?? 0,
+    },
     percent:
       (row.totalWeight ?? 0) > 0
         ? Math.round(((row.doneWeight ?? 0) / row.totalWeight) * 100)
@@ -487,7 +570,7 @@ export function getReminders(userId: string, dueSoon: string): ReminderItem[] {
        JOIN projects p ON p.id = t.project_id
        JOIN task_assignees ta ON ta.task_id = t.id
        WHERE ta.user_id = ?
-         AND t.status != 'done'
+         AND t.status NOT IN ('done', 'review')
          AND t.due_date IS NOT NULL
          AND t.due_date <= ?
        UNION
@@ -495,7 +578,7 @@ export function getReminders(userId: string, dueSoon: string): ReminderItem[] {
               COALESCE(t.updated_at, t.created_at)
        FROM tasks t
        JOIN projects p ON p.id = t.project_id
-       WHERE t.status != 'done'
+       WHERE t.status NOT IN ('done', 'review')
          AND t.due_date IS NOT NULL
          AND t.due_date <= ?
          AND p.team_id IN (
@@ -572,6 +655,7 @@ export function getReviewEvents(userId: string, limit = 50): ReviewEventItem[] {
        JOIN projects p ON p.id = t.project_id
        JOIN team_members mem ON mem.team_id = p.team_id AND mem.user_id = e.user_id
        WHERE e.user_id = ? AND e.kind IN ('submitted', 'approved', 'rejected')
+         AND (e.kind <> 'submitted' OR t.status = 'review')
        ORDER BY e.created_at DESC
        LIMIT ?`
     , userId, limit) as Array<
@@ -747,7 +831,8 @@ export function getUnreadCounts(userId: string): {
        JOIN tasks t ON t.id = e.task_id
        JOIN projects p ON p.id = t.project_id
        JOIN team_members mem ON mem.team_id = p.team_id AND mem.user_id = e.user_id
-       WHERE e.user_id = ? AND e.kind IN ('submitted', 'approved', 'rejected')${seenAt ? " AND e.created_at > ?" : ""}`
+       WHERE e.user_id = ? AND e.kind IN ('submitted', 'approved', 'rejected')
+         AND (e.kind <> 'submitted' OR t.status = 'review')${seenAt ? " AND e.created_at > ?" : ""}`
     , userId, ...(seenAt ? [seenAt] : [])) as { n: number };
   const reviewUnread = reviewRow?.n ?? 0;
 

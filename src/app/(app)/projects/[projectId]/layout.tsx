@@ -23,9 +23,9 @@ export default async function ProjectLayout({
   return (
     <div className="space-y-6">
       {/* 项目信息（V3：返回链接由左侧边栏承担，这里只留标题与信息） */}
-      <div>
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">{project.name}</h1>
+          <h1 className="min-w-0 break-words text-2xl font-bold text-slate-800 dark:text-slate-100">{project.name}</h1>
           <span className="text-sm text-slate-400 dark:text-slate-500">
             {project.startDate || project.endDate
               ? `${formatDate(project.startDate)} ~ ${formatDate(project.endDate)}`
@@ -33,7 +33,7 @@ export default async function ProjectLayout({
           </span>
         </div>
         {project.description && (
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{project.description}</p>
+          <p className="mt-1 break-words text-sm text-slate-500 dark:text-slate-400">{project.description}</p>
         )}
       </div>
 

@@ -294,7 +294,9 @@ export function initDb(db: DatabaseSync) {
       task_id     TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
       from_status TEXT,               -- 变更前状态（首次变更时可能为空）
       to_status   TEXT NOT NULL,      -- 变更后状态
-      changed_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      changed_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      weight      INTEGER,            -- 完成当时的权重快照（difficulty + urgency）
+      assignee_ids TEXT               -- 完成当时的负责人快照（逗号分隔）
     );
     CREATE INDEX IF NOT EXISTS idx_status_logs_task ON task_status_logs(task_id, changed_at);
 
@@ -366,6 +368,30 @@ export function initDb(db: DatabaseSync) {
   ensureColumn(db, "teams", "avatar_path TEXT");
   ensureColumn(db, "teams", "avatar_version TEXT");
 
+  // V23 加列：状态日志保存完成当时的权重/负责人快照，
+  // 周报读取历史完成记录时不会被之后改星级/改负责人影响。
+  ensureColumn(db, "task_status_logs", "weight INTEGER");
+  ensureColumn(db, "task_status_logs", "assignee_ids TEXT");
+  // 老数据补快照（只在有空缺时补一次，之后权重/负责人变化不会改到历史日志）
+  const needSnapshot = db
+    .prepare(
+      `SELECT 1 FROM task_status_logs
+       WHERE weight IS NULL OR (to_status = 'done' AND assignee_ids IS NULL)
+       LIMIT 1`
+    )
+    .get();
+  if (needSnapshot) {
+    db.exec(`
+      UPDATE task_status_logs
+      SET weight = (SELECT t.difficulty + t.urgency FROM tasks t WHERE t.id = task_status_logs.task_id)
+      WHERE weight IS NULL
+        AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = task_status_logs.task_id);
+      UPDATE task_status_logs
+      SET assignee_ids = (SELECT group_concat(ta.user_id, ',') FROM task_assignees ta WHERE ta.task_id = task_status_logs.task_id)
+      WHERE assignee_ids IS NULL AND to_status = 'done';
+    `);
+  }
+
   // V10 迁移：旧库的 CHECK 约束缺新取值（tasks.status 无 'review'、
   // task_events.kind 无提交/审核事件），SQLite 无法改约束只能重建表。
   // 全程 PRAGMA foreign_keys=OFF：改名后子表外键仍指向原表名，重建完成后自动恢复。
@@ -383,8 +409,21 @@ export function initDb(db: DatabaseSync) {
     AFTER UPDATE OF status ON tasks
     WHEN OLD.status <> NEW.status
     BEGIN
-      INSERT INTO task_status_logs (id, task_id, from_status, to_status, changed_at)
-      VALUES (hex(randomblob(16)), OLD.id, OLD.status, NEW.status, datetime('now'));
+      INSERT INTO task_status_logs (id, task_id, from_status, to_status, changed_at, weight, assignee_ids)
+      VALUES (hex(randomblob(16)), OLD.id, OLD.status, NEW.status, datetime('now'),
+              NEW.difficulty + NEW.urgency,
+              (SELECT group_concat(user_id, ',') FROM task_assignees WHERE task_id = OLD.id));
+    END;
+
+    DROP TRIGGER IF EXISTS trg_task_status_log_insert;
+    CREATE TRIGGER trg_task_status_log_insert
+    AFTER INSERT ON tasks
+    WHEN NEW.status = 'done'
+    BEGIN
+      INSERT INTO task_status_logs (id, task_id, from_status, to_status, changed_at, weight, assignee_ids)
+      VALUES (hex(randomblob(16)), NEW.id, NULL, 'done', NEW.updated_at,
+              NEW.difficulty + NEW.urgency,
+              (SELECT group_concat(user_id, ',') FROM task_assignees WHERE task_id = NEW.id));
     END;
   `);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Icon, { type IconName } from "./Icon";
 
 /** 侧边栏导航项（客户端组件）：用当前路径判断激活态。
@@ -24,6 +24,7 @@ export default function SideNavLink({
   badge?: number;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const active = exact
     ? pathname === href
     : pathname === href || pathname.startsWith(href + "/");
@@ -31,6 +32,10 @@ export default function SideNavLink({
   return (
     <Link
       href={href}
+      // 即使点击的是当前页，也刷新一次共享布局，保证侧边栏/铃铛是最新数据
+      onClick={() => {
+        if (pathname === href) router.refresh();
+      }}
       className={`relative block truncate rounded-lg transition ${
         small ? "px-2 py-1 text-xs" : "px-2 py-1.5 text-sm"
       } ${

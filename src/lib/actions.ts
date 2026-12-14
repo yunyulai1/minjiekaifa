@@ -25,6 +25,21 @@ import { teamNameError } from "./teamName";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** 纯日期（项目起止日期）：YYYY-MM-DD，可直接按字符串比较大小 */
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** 项目名称最长字数（避免超长名称把移动端工作台撑破） */
+const PROJECT_NAME_MAX = 30;
+
+/** 任务截止日期校验：格式合法，且不能早于项目开始日期（否则任务一建出来就显示逾期几百天） */
+function dueDateError(
+  dueDate: string | null,
+  projectStartDate: string | null | undefined
+): string | null {
+  if (!dueDate) return null;
+  if (!DATE_ONLY_RE.test(dueDate)) return "截止日期格式不正确";
+  if (projectStartDate && DATE_ONLY_RE.test(projectStartDate) && dueDate < projectStartDate) {
+    return `截止日期不能早于项目开始日期（${projectStartDate.replace(/-/g, "/")}）`;
+  }
+  return null;
+}
 
 /** 校验失败：跳回来源页并带错误提示 */
 function fail(path: string, message: string): never {
@@ -120,6 +135,17 @@ export async function createTeamAction(formData: FormData) {
 
 /* ---------------- 项目（仅管理员可建 / 可删） ---------------- */
 
+/** 新建项目校验失败：带错误信息跳回，同时把用户已填的名称/描述/日期带回去，
+ *  避免因为一个日期填错就把整张表单清空。 */
+function failProject(teamId: string, message: string, formData: FormData): never {
+  const qs = new URLSearchParams({ error: message });
+  for (const key of ["name", "description", "startDate", "endDate"]) {
+    const value = String(formData.get(key) ?? "");
+    if (value) qs.set(key, value);
+  }
+  redirect(`/teams/${teamId}?${qs.toString()}`);
+}
+
 export async function createProjectAction(formData: FormData) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -128,7 +154,10 @@ export async function createProjectAction(formData: FormData) {
   if (!isTeamAdmin(teamId, user.id)) return;
 
   const name = String(formData.get("name") ?? "").trim();
-  if (!name) fail(`/teams/${teamId}`, "请填写项目名称");
+  if (!name) failProject(teamId, "请填写项目名称", formData);
+  if (name.length > PROJECT_NAME_MAX) {
+    failProject(teamId, `项目名称最多 ${PROJECT_NAME_MAX} 个字`, formData);
+  }
 
   const description = String(formData.get("description") ?? "").trim() || null;
   const startDate = String(formData.get("startDate") ?? "").trim() || null;
@@ -136,13 +165,13 @@ export async function createProjectAction(formData: FormData) {
 
   // 日期校验：格式必须合法，且结束日期不能早于开始日期（前端 date 控件可以被绕过）
   if (startDate && !DATE_ONLY_RE.test(startDate)) {
-    fail(`/teams/${teamId}`, "开始日期格式不正确");
+    failProject(teamId, "开始日期格式不正确", formData);
   }
   if (endDate && !DATE_ONLY_RE.test(endDate)) {
-    fail(`/teams/${teamId}`, "结束日期格式不正确");
+    failProject(teamId, "结束日期格式不正确", formData);
   }
   if (startDate && endDate && endDate < startDate) {
-    fail(`/teams/${teamId}`, "结束日期不能早于开始日期");
+    failProject(teamId, "结束日期不能早于开始日期", formData);
   }
 
   const projectId = randomUUID();
@@ -213,7 +242,9 @@ export async function createTaskAction(formData: FormData) {
   const description = String(formData.get("description") ?? "").trim() || null;
   const difficulty = clampStar(formData.get("difficulty"), 1);
   const urgency = clampStar(formData.get("urgency"), 1);
-  const dueDate = String(formData.get("dueDate") ?? "") || null;
+  const dueDate = String(formData.get("dueDate") ?? "").trim() || null;
+  const dueErr = dueDateError(dueDate, project.startDate);
+  if (dueErr) fail(`/projects/${projectId}`, dueErr);
 
   // 多负责人：全部校验为团队成员，非成员 ID 静默丢弃；去重防止 UNIQUE 约束 500
   const assigneeIds = [
@@ -260,8 +291,15 @@ export async function updateTaskAction(formData: FormData) {
   if (!user) redirect("/login");
 
   const taskId = String(formData.get("taskId") ?? "");
-  const task = get<{ id: string; projectId: string; teamId: string; status: string }>(
-    `SELECT t.id, t.project_id AS projectId, p.team_id AS teamId, t.status
+  const task = get<{
+    id: string;
+    projectId: string;
+    teamId: string;
+    status: string;
+    projectStartDate: string | null;
+  }>(
+    `SELECT t.id, t.project_id AS projectId, p.team_id AS teamId, t.status,
+            p.start_date AS projectStartDate
      FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?`,
     taskId
   );
@@ -298,7 +336,9 @@ export async function updateTaskAction(formData: FormData) {
   const description = String(formData.get("description") ?? "").trim() || null;
   const difficulty = clampStar(formData.get("difficulty"), 1);
   const urgency = clampStar(formData.get("urgency"), 1);
-  const dueDate = String(formData.get("dueDate") ?? "") || null;
+  const dueDate = String(formData.get("dueDate") ?? "").trim() || null;
+  const dueErr = dueDateError(dueDate, task.projectStartDate);
+  if (dueErr) fail(`/projects/${task.projectId}`, dueErr);
 
   run(
     `UPDATE tasks SET title = ?, description = ?, difficulty = ?, urgency = ?,

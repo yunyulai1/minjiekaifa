@@ -23,7 +23,7 @@ export default function UploadFilesForm({
   return (
     <form
       action={uploadFileAction}
-      className="mt-4 flex flex-wrap items-center gap-3"
+      className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
     >
       <input type="hidden" name="from" value="all" />
       <select
@@ -31,7 +31,7 @@ export default function UploadFilesForm({
         value={projectId}
         onChange={(e) => setProjectId(e.target.value)}
         required
-        className="max-w-56 rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+        className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-auto sm:max-w-56"
       >
         <option value="" disabled>
           选择上传到的项目…
@@ -45,7 +45,7 @@ export default function UploadFilesForm({
       <select
         name="taskId"
         disabled={!projectId || tasks.length === 0}
-        className="max-w-56 rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+        className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-auto sm:max-w-56"
       >
         <option value="">关联任务：不关联</option>
         {tasks.map((t) => (
@@ -54,7 +54,7 @@ export default function UploadFilesForm({
           </option>
         ))}
       </select>
-      <label className="flex-1 cursor-pointer">
+      <label className="min-w-0 w-full cursor-pointer sm:flex-1">
         <input
           name="file"
           type="file"

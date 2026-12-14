@@ -9,10 +9,12 @@ import {
   getTeamMembers,
   getProjectTasksForLink,
   getTaskChatMessages,
+  getProjectTaskDetail,
 } from "@/lib/queries";
 import CreateTaskForm from "@/components/project/CreateTaskForm";
 import AiTaskPlanner from "@/components/project/AiTaskPlanner";
 import Board from "@/components/project/Board";
+import FocusedTaskCard from "@/components/project/FocusedTaskCard";
 import { isAiConfigured } from "@/lib/ai";
 
 /** 项目·看板页（默认子页）：
@@ -24,11 +26,17 @@ export default async function ProjectBoardPage({
   searchParams,
 }: {
   params: Promise<{ projectId: string }>;
-  searchParams: Promise<{ error?: string; ok?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    ok?: string;
+    okKind?: string;
+    okTask?: string;
+    task?: string;
+  }>;
 }) {
   const user = await requireUser();
   const { projectId } = await params;
-  const { error, ok } = await searchParams;
+  const { error, ok, okKind, okTask, task: focusTaskId } = await searchParams;
 
   const project = getProject(projectId);
   if (!project) redirect("/teams");
@@ -47,6 +55,27 @@ export default async function ProjectBoardPage({
     id: m.id,
     name: m.name,
   }));
+  // 传给客户端组件（CreateTaskForm）的数据必须是普通对象：
+  // node:sqlite 返回的行是 null 原型对象，直接跨 Server→Client 边界会序列化报错。
+  const prereqTasks = getProjectTasksForLink(projectId).map((t) => ({
+    id: t.id,
+    title: t.title,
+    status: t.status,
+  }));
+
+  // 聊天室消息里的任务链接携带 ?task=任务ID：允许团队成员定向查看该任务完整要求
+  const focusedTask = focusTaskId ? getProjectTaskDetail(projectId, focusTaskId) : null;
+
+  // 提交成功提示会残留在网址 ?ok= 里；如果任务已经被打回/完成，刷新旧页面时不能再显示
+  // 「提交成功、已进入待审核」误导组员。
+  const okLooksSubmitted =
+    !!ok && (ok.includes("提交成功") || ok.includes("已进入待审核"));
+  const okTaskCurrent = okTask ? tasks.find((t) => t.id === okTask) : undefined;
+  let showOk = !!ok;
+  if (okLooksSubmitted) {
+    // 只有「这次提交对应的任务当前仍处于待审核」才展示提交成功提示
+    showOk = okKind === "submitted" && okTaskCurrent?.status === "review";
+  }
 
   return (
     <div className="space-y-8">
@@ -55,11 +84,13 @@ export default async function ProjectBoardPage({
           {error}
         </div>
       )}
-      {ok && (
+      {showOk && (
         <div className="rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300">
           {ok}
         </div>
       )}
+
+      {focusedTask && <FocusedTaskCard task={focusedTask} projectId={projectId} />}
 
       {isAdmin && (
         <>
@@ -68,7 +99,8 @@ export default async function ProjectBoardPage({
           <CreateTaskForm
             projectId={projectId}
             members={members}
-            prereqTasks={getProjectTasksForLink(projectId)}
+            prereqTasks={prereqTasks}
+            projectStartDate={project.startDate}
           />
         </>
       )}
@@ -80,7 +112,8 @@ export default async function ProjectBoardPage({
         submissions={submissions}
         isAdmin={isAdmin}
         members={members}
-        prereqTasks={getProjectTasksForLink(projectId)}
+        prereqTasks={prereqTasks}
+        hasFocusedTask={!!focusedTask}
       />
     </div>
   );

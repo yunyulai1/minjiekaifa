@@ -71,11 +71,14 @@ export async function saveTeamPhotos(opts: {
   let saved = 0;
 
   if (files.length === 0) errors.push("请选择要上传的照片");
-  if (files.length > MAX_PER_BATCH) {
-    errors.push(`一次最多 ${MAX_PER_BATCH} 张`);
-  }
 
-  for (const file of [...files].slice(0, MAX_PER_BATCH)) {
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    if (i >= MAX_PER_BATCH) {
+      // 逐张记录未上传的文件，保证「N 张没成功」与实际失败张数一致
+      errors.push(`${file.name}：一次最多上传 ${MAX_PER_BATCH} 张，本次未上传`);
+      continue;
+    }
     if (file.size === 0) {
       errors.push(`${file.name}：空文件`);
       continue;

@@ -59,8 +59,10 @@ export default function TaskCard({
   members: Array<{ id: string; name: string }>;
   prereqTasks: Array<{ id: string; title: string; status: TaskStatus }>;
 }) {
-  const daysOverdue = dueState(task.dueDate, task.status === "done");
-  const dueToday = task.status !== "done" && task.dueDate === localToday();
+  // 已提交待审核的任务不再向组员标逾期/今日截止（等审核不算拖延）
+  const isClosedForDue = task.status === "done" || task.status === "review";
+  const daysOverdue = dueState(task.dueDate, isClosedForDue);
+  const dueToday = !isClosedForDue && task.dueDate === localToday();
 
   // V7：存在未完成的前置任务 = 被阻塞（宽松版：可进行中，不可已完成）
   const blocked = task.prerequisites.some((p) => p.status !== "done");
@@ -131,11 +133,11 @@ export default function TaskCard({
                 : "bg-slate-300 dark:bg-slate-600"
         }`}
       />
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium leading-snug text-slate-800 dark:text-slate-100">
+      <div className="flex flex-wrap items-start justify-between gap-1">
+        <p className="min-w-[9rem] flex-1 break-words text-sm font-medium leading-snug text-slate-800 dark:text-slate-100">
           {task.title}
         </p>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
           {daysOverdue !== null ? (
             <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-900/50 dark:text-red-300">
               逾期{daysOverdue > 0 ? ` ${daysOverdue} 天` : ""}
@@ -154,7 +156,7 @@ export default function TaskCard({
       </div>
 
       {task.description && (
-        <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-500 dark:text-slate-400">
           {task.description}
         </p>
       )}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getUnreadCounts, getReminders, getMyMentions, getUnblockedEvents, getReviewEvents, getAdminPendingRequests } from "@/lib/queries";
+import { getUnreadCounts, getReminders, getMyMentions, getUnblockedEvents, getReviewEvents, getAdminPendingRequests, getUserTeams } from "@/lib/queries";
 import { localToday, addDaysToDate, formatDate, formatDateTime, dueState } from "@/lib/format";
 import MarkNotificationsRead from "@/components/MarkNotificationsRead";
 import Icon from "@/components/Icon";
@@ -13,12 +13,14 @@ export default async function NotificationsPage() {
   const seenAt = user.notifSeenAt;
   const todayStr = localToday();
 
-  const mentions = getMyMentions(user.id, 50);
+  // @提及不再截断在 50 条：全部展示，避免第 51 条（最早的未读）看不到也无处翻页
+  const mentions = getMyMentions(user.id, 1000);
   const unblocked = getUnblockedEvents(user.id, 50);
   const reviewEvents = getReviewEvents(user.id, 50);
   const joinRequests = getAdminPendingRequests(user.id, 50);
   const reminders = getReminders(user.id, addDaysToDate(localToday(), 2));
   const { teamUnread } = getUnreadCounts(user.id);
+  const isAnyAdmin = getUserTeams(user.id).some((t) => t.role === "admin");
 
   const isUnread = (createdAt: string) => !seenAt || createdAt > seenAt;
   const mentionUnreadCount = mentions.filter((m) => isUnread(m.createdAt)).length;
@@ -42,7 +44,7 @@ export default async function NotificationsPage() {
       <MarkNotificationsRead />
 
       <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-2.5 text-xs text-blue-700 dark:border-blue-900/50 dark:bg-blue-900/30 dark:text-blue-300">
-        进入本页会自动把 @提及、截止提醒、任务事件和入队/退队申请标记为已读；团队聊天的未读需要进入聊天室后清除
+        进入本页会自动把 @提及、截止提醒和任务事件{isAnyAdmin ? "、入队/退队申请" : ""}标记为已读；团队聊天的未读需要进入聊天室后清除
       </div>
 
       {/* ---------- @提及 ---------- */}
@@ -168,7 +170,9 @@ export default async function NotificationsPage() {
           )}
         </h2>
         <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-          组员提交交付物待你审核（管理员）；或你的提交已被审核（组员）
+          {isAnyAdmin
+            ? "组员提交交付物待你审核；你自己的提交被审核后也会通知你"
+            : "你提交的作业被通过或打回后会在这里通知你"}
         </p>
 
         {reviewEvents.length === 0 ? (
@@ -236,7 +240,8 @@ export default async function NotificationsPage() {
         )}
       </section>
 
-      {/* ---------- 入队与退出申请（V11） ---------- */}
+      {/* ---------- 入队与退出申请（V11）：仅管理员会收到审批类通知 ---------- */}
+      {isAnyAdmin && (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
           <Icon name="users" className="h-4.5 w-4.5 text-emerald-500" />
@@ -298,6 +303,7 @@ export default async function NotificationsPage() {
           </ul>
         )}
       </section>
+      )}
 
       {/* ---------- 截止提醒 ---------- */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
