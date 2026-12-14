@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { logoutAction } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -21,6 +22,9 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
+  const cookieStore = await cookies();
+  // 片头每个浏览器会话只播一次：首次播完/开始后写入 session cookie，刷新或直接打开链接不再重播
+  const introSeen = cookieStore.get("intro_seen")?.value === "1";
   const teams = getUserTeams(user.id);
   // 团队项目树：每个团队下面列出其项目（同步 SQLite，直接循环查询即可）
   const projectsByTeam = new Map(teams.map((t) => [t.id, getTeamProjects(t.id)]));
@@ -32,8 +36,8 @@ export default async function AppLayout({
     <div className="app-surface min-h-screen print:bg-white">
       {/* V23：路由切换后刷新共享布局（侧边栏团队树 / 通知铃铛红点） */}
       <RefreshOnNavigate />
-      {/* V21：进入站点的开场加载动画（片头 6 秒，可跳过；只在整页加载时出现一次） */}
-      <IntroSplash />
+      {/* V21：进入站点的开场加载动画（片头 6 秒，可跳过；同一会话只播一次） */}
+      {!introSeen && <IntroSplash />}
       {/* ---------- 左侧固定侧边栏 ---------- */}
       {/* V9：蓝色渐变底（blue-100 → blue-50，再加深一档色度）与白色工作区区分开，深色模式保持 slate-900 */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-gradient-to-b from-blue-100 to-blue-50 dark:border-slate-800 dark:bg-gradient-to-b dark:from-slate-900 dark:to-slate-950 md:flex print:hidden">
@@ -156,33 +160,47 @@ export default async function AppLayout({
 
       {/* ---------- 右侧主区 ---------- */}
       <div className="flex min-h-screen min-w-0 flex-col md:ml-60 print:ml-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 md:px-6 print:hidden">
-          {/* 移动端无侧边栏时的横向导航（V17：选中态高亮 + 下划线） */}
-          <MobileNav />
-          <div className="hidden md:block">
-            <PageTitle />
-          </div>
-          <div className="flex items-center gap-2">
-            {/* 移动端没有侧边栏：头像入口 + 退出登录都放在顶栏 */}
-            <div className="flex items-center gap-1 md:hidden">
-              <ProfileDialog
-                userId={user.id}
-                name={user.name}
-                email={user.email}
-                compact
-              />
-              <form action={logoutAction}>
-                <button
-                  type="submit"
-                  title="退出登录"
-                  className="rounded-lg px-2 py-1.5 text-xs text-slate-400 transition hover:bg-slate-100 hover:text-red-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-400"
-                >
-                  退出
-                </button>
-              </form>
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 print:hidden">
+          {/* 第一行：桌面端标题 / 移动端品牌 + 右侧操作按钮 */}
+          <div className="flex h-14 items-center justify-between gap-2 px-3 md:px-6">
+            <div className="hidden min-w-0 md:block">
+              <PageTitle />
             </div>
-            <ReminderBell userId={user.id} />
-            <ThemeToggle />
+            <Link
+              href="/dashboard"
+              className="flex items-center gap-1.5 text-sm font-bold text-slate-800 md:hidden dark:text-slate-100"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-600 text-xs font-bold text-white">
+                队
+              </span>
+              你说的队
+            </Link>
+            <div className="flex shrink-0 items-center gap-1 md:gap-2">
+              {/* 移动端没有侧边栏：头像入口 + 退出登录都放在顶栏 */}
+              <div className="flex items-center gap-1 md:hidden">
+                <ProfileDialog
+                  userId={user.id}
+                  name={user.name}
+                  email={user.email}
+                  compact
+                />
+                <form action={logoutAction}>
+                  <button
+                    type="submit"
+                    title="退出登录"
+                    className="rounded-lg px-2 py-1.5 text-xs text-slate-400 transition hover:bg-slate-100 hover:text-red-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-400"
+                  >
+                    退出
+                  </button>
+                </form>
+              </div>
+              <ReminderBell userId={user.id} />
+              <ThemeToggle />
+            </div>
+          </div>
+          {/* 第二行（仅移动端）：独立的横向导航行，避免被右侧头像/按钮压住 */}
+          <div className="border-t border-slate-100 px-3 dark:border-slate-800 md:hidden">
+            <MobileNav />
           </div>
         </header>
         <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-5 md:px-6 md:py-6 print:max-w-none print:px-0 print:py-0">{children}</main>

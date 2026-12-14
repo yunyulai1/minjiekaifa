@@ -5,7 +5,7 @@ import { localToday, addDaysToDate, formatDate, formatDateTime, dueState } from 
 import MarkNotificationsRead from "@/components/MarkNotificationsRead";
 import Icon from "@/components/Icon";
 
-/** 通知中心（独立页面，侧边栏 🔔 入口）：
+/** 通知中心（独立页面，侧边栏铃铛入口）：
  *  汇总 @提及（全部）+ 任务解锁（V7）+ 截止提醒 + 各团队未读消息；
  *  进入本页即自动标记全部通知已读（客户端 effect）。 */
 export default async function NotificationsPage() {
@@ -40,7 +40,7 @@ export default async function NotificationsPage() {
         : "的提交被打回";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <MarkNotificationsRead />
 
       <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-2.5 text-xs text-blue-700 dark:border-blue-900/50 dark:bg-blue-900/30 dark:text-blue-300">
@@ -48,8 +48,8 @@ export default async function NotificationsPage() {
       </div>
 
       {/* ---------- @提及 ---------- */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
           <Icon name="at" className="h-4.5 w-4.5 text-violet-500" />
           @ 我的提及
           {mentionUnreadCount > 0 && (
@@ -60,11 +60,11 @@ export default async function NotificationsPage() {
         </h2>
 
         {mentions.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400 dark:bg-slate-800/60 dark:text-slate-500">
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
             还没有人 @ 你，去聊天室冒个泡吧
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-2 space-y-2">
             {mentions.map((m) => {
               const unread = isUnread(m.createdAt);
               return (
@@ -105,8 +105,8 @@ export default async function NotificationsPage() {
       </section>
 
       {/* ---------- 任务解锁（V7） ---------- */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
           <Icon name="rocket" className="h-4.5 w-4.5 text-emerald-500" />
           任务解锁
           {unblockUnreadCount > 0 && (
@@ -120,11 +120,11 @@ export default async function NotificationsPage() {
         </p>
 
         {unblocked.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400 dark:bg-slate-800/60 dark:text-slate-500">
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
             没有任务解锁通知
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-2 space-y-2">
             {unblocked.map((e) => {
               const unread = isUnread(e.createdAt);
               return (
@@ -159,8 +159,8 @@ export default async function NotificationsPage() {
       </section>
 
       {/* ---------- 提交与审核（V10） ---------- */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
           <Icon name="clipboard" className="h-4.5 w-4.5 text-amber-500" />
           提交与审核
           {reviewUnreadCount > 0 && (
@@ -176,11 +176,11 @@ export default async function NotificationsPage() {
         </p>
 
         {reviewEvents.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400 dark:bg-slate-800/60 dark:text-slate-500">
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
             没有提交与审核通知
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-2 space-y-2">
             {reviewEvents.map((e) => {
               const unread = isUnread(e.createdAt);
               return (
@@ -242,8 +242,8 @@ export default async function NotificationsPage() {
 
       {/* ---------- 入队与退出申请（V11）：仅管理员会收到审批类通知 ---------- */}
       {isAnyAdmin && (
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
           <Icon name="users" className="h-4.5 w-4.5 text-emerald-500" />
           入队与退出申请
           {joinUnreadCount > 0 && (
@@ -257,11 +257,11 @@ export default async function NotificationsPage() {
         </p>
 
         {joinRequests.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400 dark:bg-slate-800/60 dark:text-slate-500">
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
             没有待审核的入队/退队申请
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-2 space-y-2">
             {joinRequests.map((r) => {
               const unread = isUnread(r.createdAt);
               return (
@@ -306,8 +306,8 @@ export default async function NotificationsPage() {
       )}
 
       {/* ---------- 截止提醒 ---------- */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
           <Icon name="clock" className="h-4.5 w-4.5 text-amber-500" />
           截止提醒
           {reminderUnreadCount > 0 && (
@@ -321,11 +321,11 @@ export default async function NotificationsPage() {
         </p>
 
         {reminders.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400 dark:bg-slate-800/60 dark:text-slate-500">
-            没有待处理的截止提醒 🎉
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+            没有待处理的截止提醒
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-2 space-y-2">
             {reminders.map((r) => {
               const unread = isUnread(r.taskUpdatedAt);
               const overdue = dueState(r.dueDate, false);
@@ -368,18 +368,18 @@ export default async function NotificationsPage() {
       </section>
 
       {/* ---------- 团队未读消息 ---------- */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
           <Icon name="message-circle" className="h-4.5 w-4.5 text-blue-500" />
           团队聊天室未读
         </h2>
 
         {teamUnread.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400 dark:bg-slate-800/60 dark:text-slate-500">
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
             所有团队的聊天室都已读到最新
           </p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="mt-2 space-y-2">
             {teamUnread.map((t) => (
               <li key={t.teamId}>
                 <Link

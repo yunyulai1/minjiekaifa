@@ -845,10 +845,14 @@ export function getUnreadCounts(userId: string): {
     , userId, ...(seenAt ? [seenAt] : [])) as { n: number };
   const joinUnread = joinRow?.n ?? 0;
 
-  // 各团队未读消息（last_read_at 为 null → ''，任何消息都算未读）
+  // 各团队未读消息（last_read_at 为 null → ''；只算别人发的、未撤回的消息，
+  // 自己发的消息和已撤回的消息不能算作未读）
   const teamUnread = all(
       `SELECT t.id AS teamId, t.name AS teamName,
-              COUNT(CASE WHEN m.created_at > COALESCE(mem.last_read_at, '') THEN 1 END) AS unread
+              COUNT(CASE WHEN m.user_id <> mem.user_id
+                          AND m.withdrawn_at IS NULL
+                          AND m.created_at > COALESCE(mem.last_read_at, '')
+                         THEN 1 END) AS unread
        FROM team_members mem
        JOIN teams t ON t.id = mem.team_id
        LEFT JOIN team_messages m ON m.team_id = t.id

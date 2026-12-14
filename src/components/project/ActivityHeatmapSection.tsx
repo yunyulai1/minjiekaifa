@@ -30,7 +30,7 @@ export default function ActivityHeatmapSection({ projectId }: { projectId: strin
           <div className="min-w-0 lg:flex-1">
             <ActivityHeatmap data={data} />
           </div>
-          <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-4 lg:w-56 lg:grid-cols-2">
+          <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-4 lg:w-64 lg:grid-cols-2">
             <div className="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60">
               <div className="text-xs text-slate-500 dark:text-slate-400">有活动天数</div>
               <div className="mt-0.5 text-lg font-bold text-emerald-600 dark:text-emerald-400">

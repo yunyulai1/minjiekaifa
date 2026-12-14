@@ -18,7 +18,7 @@ export default async function TeamGalleryPage({
   const { error, ok } = await searchParams;
 
   const membership = getMembership(teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("团队不存在或你无权访问"));
 
   const photos = listTeamPhotos(teamId);
 

@@ -218,8 +218,11 @@ export default async function CalendarPage({
                       </p>
                     ))}
                     {showDue && (
-                      <p className="truncate rounded-md border border-dashed border-slate-300 bg-slate-50 px-1 py-0.5 text-[10px] leading-tight text-slate-500 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
-                        截止 · {dues[0].title}
+                      <p
+                        title={`任务截止：${dues[0].title}`}
+                        className="line-clamp-2 break-all rounded-md border border-dashed border-slate-300 bg-slate-50 px-1 py-0.5 text-[9px] leading-tight text-slate-500 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-400"
+                      >
+                        {dues[0].title}
                       </p>
                     )}
                     {hidden > 0 && (

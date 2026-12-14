@@ -39,7 +39,7 @@ const PERSONA = `你是「奶包」，一个团队协作平台里常驻的元气
 - 不确定就直说不知道，并把用户指到平台里能查的地方（工作台、我的任务、进度、周报、文件库、讨论区）
 - 问代码就给思路 + 最小示例，不贴大段代码
 - 只用下方提供的真实数据，别编造任务、成员、进度
-- 表情最多一个，最好一个都不用；不要用"👀😅"这类堆在一起的
+- 表情最多一个，最好一个都不用；不要堆叠多个表情符号
 - 看到数据有点怪（比如没任务、名字重复）只描述事实，不要猜原因，更不要编"系统拦住了"这种解释
 
 【平台真实有什么（只能在这些范围内指路）】
@@ -144,6 +144,16 @@ const LOCAL_RULES: Array<{ test: RegExp; reply: (name: string) => string }> = [
 ];
 
 function localReply(input: string, ctx: NaibaoContext): string {
+  // 「本周该交什么」覆盖整周（周一到周日），包括今天之后、本周剩余日期的截止任务
+  if (/本周.*(交|截止|到期|要做什么)|这周.*(交|截止|到期|要做什么)/.test(input)) {
+    if (ctx.weekDue.length === 0) {
+      return "本周（周一到周日）没有到期任务。可以先把手上未完成的往前推一步，别等截止前一天才动。";
+    }
+    const list = ctx.weekDue
+      .map((t, i) => `${i + 1}. ${t.title}（截止 ${t.due}）`)
+      .join("；");
+    return `本周（周一到周日）还有 ${ctx.weekDue.length} 项要交：${list}。先从截止最早的那个开始，今天先推进到能看见结果的一步。`;
+  }
   const hit = LOCAL_RULES.find((r) => r.test.test(input));
   if (hit) return hit.reply(ctx.userName);
 

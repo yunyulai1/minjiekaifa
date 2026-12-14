@@ -21,8 +21,23 @@ export default function IntroSplash() {
   const finish = useCallback(() => {
     if (doneRef.current) return;
     doneRef.current = true;
+    try {
+      // 会话级 Cookie：刷新/重新打开页面不再重播片头
+      document.cookie = "intro_seen=1; path=/; SameSite=Lax";
+    } catch {
+      /* 浏览器禁用 Cookie 时忽略，仍可手动跳过 */
+    }
     setLeaving(true);
     window.setTimeout(() => setGone(true), FADE_MS);
+  }, []);
+
+  // 片头一开始播放就记下「本会话已看过」，即使中途刷新也不会再强制看一遍
+  useEffect(() => {
+    try {
+      document.cookie = "intro_seen=1; path=/; SameSite=Lax";
+    } catch {
+      /* 忽略 */
+    }
   }, []);
 
   // 自动播放（必须静音，浏览器才允许）+ 视频卡住时的兜底
@@ -145,9 +160,9 @@ export default function IntroSplash() {
       <button
         type="button"
         onClick={finish}
-        className="absolute bottom-5 right-5 z-10 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs text-slate-300 backdrop-blur transition hover:border-white/30 hover:bg-white/10 hover:text-white"
+        className="absolute right-5 top-5 z-10 rounded-full border border-white/30 bg-white/15 px-5 py-2.5 text-sm font-medium text-white shadow-card backdrop-blur transition hover:border-white/50 hover:bg-white/25 md:right-8 md:top-8"
       >
-        跳过 ›
+        跳过片头 ›
       </button>
     </div>
   );

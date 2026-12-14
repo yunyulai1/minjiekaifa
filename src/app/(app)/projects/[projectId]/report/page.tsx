@@ -56,9 +56,9 @@ export default async function ProjectReportPage({
   const rangeLabel = range === "week" ? "本周" : "上周";
 
   const project = getProject(projectId);
-  if (!project) redirect("/teams");
+  if (!project) redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
   const membership = getMembership(project.teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
   // 周报包含全项目任务、成员分工和具体点数（隐藏星级口径的一部分），
   // 只允许管理员查看；组员访问直接回到看板。
   if (membership.role !== "admin") {
@@ -66,7 +66,7 @@ export default async function ProjectReportPage({
   }
 
   const report = getWeeklyReport(projectId, range);
-  if (!report) redirect("/teams");
+  if (!report) redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
 
   const todayKey = localToday();
   const maxDaily = Math.max(1, ...report.dailyWeight.map((d) => d.weight));

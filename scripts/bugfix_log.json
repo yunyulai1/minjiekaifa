@@ -649,6 +649,231 @@
       "fix": "提交审核次数改为「本周新建提交 ∪ 本周被审核提交」去重计数，通过/打回按本周被审核结果统计，保证总次数与通过+打回口径一致。",
       "files": "src/lib/weeklyReport.ts",
       "verify": "跨周提交场景下周报显示提交审核 3 次（通过 2、打回 1），总次数与分项对得上。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "移动端文件库横向溢出",
+      "symptom": "390px 视口下 /files 页面被撑到 485px，顶栏「日历」被头像压住，「选择文件」按钮被挤成「选择」。",
+      "cause": "个人文件库筛选表单 4 个下拉未限制宽度、长选项撑破页面；顶栏移动端导航与右侧操作按钮挤在同一行。",
+      "fix": "筛选栏改为响应式 grid 并限制各控件宽度；上传表单窄屏纵向堆叠；移动端顶栏拆成品牌/操作一行 + 独立横向导航行，导航项不再被头像压住；/files 390px 无横向滚动。",
+      "files": "src/app/(app)/files/page.tsx；src/app/(app)/layout.tsx；src/components/MobileNav.tsx",
+      "verify": "390px 视口 /files scrollWidth 不超过视口，6 个导航项完整可见，文件选择框宽度完整。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "通知红点清不掉",
+      "symptom": "进入通知中心后右上角铃铛仍显示未读数字（实测 2），顶部提示说进入即标记已读、铃铛红点清除。",
+      "cause": "RefreshOnNavigate 与 MarkNotificationsRead 同时触发两次 router.refresh 存在竞态；同时团队未读把用户自己发的/已撤回的消息算进去。",
+      "fix": "路由切换刷新跳过 /notifications，由 MarkNotificationsRead 在标记已读完成后统一 refresh；markNotificationsReadAction/markTeamReadAction 增加 revalidatePath 布局刷新；团队未读过滤自己发的与已撤回消息。",
+      "files": "src/components/RefreshOnNavigate.tsx；src/lib/notificationActions.ts；src/components/MarkNotificationsRead.tsx；src/lib/queries.ts",
+      "verify": "进入通知中心后非团队类未读与错误计入的团队未读全部清零，铃铛红点消失。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "团队未读把自己和撤回消息算进去",
+      "symptom": "测试成员只发了 1 条并撤回，侧栏仍显示「2 条未读」。",
+      "cause": "getUnreadCounts 的 teamUnread 只按 created_at > last_read_at 计数，未排除 m.user_id = 当前用户和 withdrawn_at 非空的消息。",
+      "fix": "SQL 增加 m.user_id <> mem.user_id AND m.withdrawn_at IS NULL 条件，自己发的和已撤回消息不再算未读。",
+      "files": "src/lib/queries.ts",
+      "verify": "团队中只有自己发的/已撤回消息时 unread 为 0；他人正常消息仍计入未读。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "组员「我的任务」泄露星级",
+      "symptom": "任务行出现 title=「难度 5/5 · 紧急度 4/5」提示，与组员看不到星级冲突。",
+      "cause": "复核当前源码已无星级 title 渲染，组员端 my-tasks 仅显示截止日期与状态。",
+      "fix": "保留现有脱敏渲染并加入自动化断言：/my-tasks 无难度/紧急度 title 及星级文本。",
+      "files": "src/app/(app)/my-tasks/page.tsx；scripts/smoke.ts",
+      "verify": "组员访问 /my-tasks 页面无难度/紧急度星级信息。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "相册页、周报页顶栏标题错误",
+      "symptom": "相册页和周报页顶栏标题显示成「你说的队」。",
+      "cause": "复核 PageTitle 路由映射已包含 /teams/[id]/gallery 与 /projects/[id]/report，页面上标题正常。",
+      "fix": "确认映射并加入浏览器回归验证：相册页显示「团队相册」，周报页显示「项目周报」。",
+      "files": "src/components/PageTitle.tsx",
+      "verify": "相册/周报页面顶栏标题分别显示团队相册、项目周报。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "项目起止日期不校验",
+      "symptom": "可以创建 2026/12/20 ~ 2026/12/10 这样结束早于开始的项目。",
+      "cause": "复核 createProjectAction 已有 YYYY-MM-DD 格式校验与 endDate >= startDate 校验（含斜杠格式拒绝）。",
+      "fix": "保持现有服务端校验并纳入回归验证：非法日期格式与倒挂日期均被拒绝，不写入数据库。",
+      "files": "src/lib/actions.ts",
+      "verify": "提交斜杠日期或结束早于开始日期时提示错误，项目不创建。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "奶包「本周该交什么」漏报未来几天到期任务",
+      "symptom": "接口开发 12/17 到期（本周内），奶包回答本周无任务截止。",
+      "cause": "服务端上下文 weekDue 现在覆盖周一到周日，但本地降级话术没有专门处理「本周该交什么」；未配置 AI/调用失败时无法正确播报本周截止。",
+      "fix": "naibaoActions 保持按周一到周日统计 weekDue；本地 localReply 增加本周截止规则，逐条列出本周内到期任务及日期，没有时明确说明本周无截止。",
+      "files": "src/lib/naibao.ts；src/lib/naibaoActions.ts",
+      "verify": "传入 12/17 到期的本周任务，本地回复列出「接口开发（截止 2026-12-17）」。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "打回原因默认看不到",
+      "symptom": "任务被打回后原因折叠在提交记录里，卡片不展开不知道为何被打回。",
+      "cause": "TaskCard 只在提交时间线 details 中展示审核意见，而打回后任务状态回到进行中，details 默认折叠。",
+      "fix": "TaskCard 读取最近一轮提交，若状态为 rejected 则在卡片顶部直接渲染红色打回提示条，显示轮次、审核人与打回原因；未填写原因时给出兜底提示。",
+      "files": "src/components/project/TaskCard.tsx",
+      "verify": "被打回任务卡片无需展开即可看到「缺少数据来源，请补充问卷原始数据」等原因。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "删除任务没有二次确认",
+      "symptom": "点击任务卡「删除」立即删除，没有像项目/文件/相册那样的确认框。",
+      "cause": "TaskCard 删除按钮直接提交 deleteTaskAction。",
+      "fix": "新增客户端 DeleteTaskButton，提交前 window.confirm 确认任务标题，取消则不提交；替换原删除按钮。",
+      "files": "src/components/project/DeleteTaskButton.tsx；src/components/project/TaskCard.tsx",
+      "verify": "点击删除弹出确认框，取消后任务保留，确认后才删除。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "更早的任务讨论打不开",
+      "symptom": "超过 5 条后只显示「还有 N 条更早的讨论」纯文本无法展开。",
+      "cause": "复核当前 TaskCard 已使用 details/summary 包裹更早讨论（点击展开）并保留最新 5 条在外。",
+      "fix": "确认可展开结构保留并作为回归项检查。",
+      "files": "src/components/project/TaskCard.tsx",
+      "verify": "任务讨论超过 5 条时点击「还有 N 条更早的讨论」可以展开查看。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "移动端顶栏导航被头像压住",
+      "symptom": "390px 下最后一项「日历」只露半截且无横向滚动提示。",
+      "cause": "移动端 MobileNav 与右侧头像/退出/铃铛/主题按钮共享一行，空间不足发生挤压。",
+      "fix": "移动端顶栏改为两行：第一行品牌+右侧操作，第二行独立全宽导航；导航项 shrink-0、容器 overflow-x-auto 并加右侧渐隐滚动提示。",
+      "files": "src/app/(app)/layout.tsx；src/components/MobileNav.tsx",
+      "verify": "390px 下 6 个导航项全部在视口内，不被头像遮挡，更窄屏仍可横向滚动。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "通知中心提交待审核内容过期",
+      "symptom": "管理员任务已通过后，「提交与审核」仍保留「有新的提交待审核」。",
+      "cause": "复核 reviewSubmissionAction 审核后已删除 submitted 事件，getReviewEvents/未读计数也过滤非 review 任务的 submitted 事件。",
+      "fix": "保持现有清理与过滤逻辑并已在 smoke 回归断言中覆盖。",
+      "files": "src/lib/submissionActions.ts；src/lib/queries.ts",
+      "verify": "任务通过/打回后通知中心不再显示该任务的待审核提醒。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "任务卡标题被星级挤成竖排",
+      "symptom": "1440px 四列布局下「UI 视觉稿」被拆成「UI / 视 / 觉 / 稿」。",
+      "cause": "任务卡头部右侧星级徽章过长且 shrink-0，标题缺少最小宽度，导致标题列被压到极窄。",
+      "fix": "任务卡头部允许 flex-wrap，标题设置 min-w/flex-1/break-words，徽章组可折行；1440px 下标题保持横向正常换行（宽 >130px）。",
+      "files": "src/components/project/TaskCard.tsx",
+      "verify": "1440px 四列看板中长标题任务卡标题不再竖排，宽度正常。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "文件库筛选栏排版不齐",
+      "symptom": "4 个下拉+搜索挤一行，筛选按钮掉到下一行，全部任务下拉被拉满整行。",
+      "cause": "筛选表单使用 flex-wrap，select 未限制宽度，长 option 撑宽并导致换行错位。",
+      "fix": "个人文件库筛选表单改响应式 grid（桌面搜索 + 4 个等宽下拉 + 按钮同一行），项目文件库筛选控件限定宽度；按钮/清除筛选 shrink-0 不换行。",
+      "files": "src/app/(app)/files/page.tsx；src/components/project/FileLibrary.tsx",
+      "verify": "1440px 下各下拉宽度受控、筛选按钮与下拉同一行，不再有下拉铺满整行。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "燃尽图文案矛盾",
+      "symptom": "状态徽标「按计划」但同一卡片写「落后 6 点」。",
+      "cause": "healthy 状态按 gap<=15% 判定，但文案只要 gap>0 就显示「落后」。",
+      "fix": "BurndownSection 按状态展示文案：healthy 且 gap>0 显示「接近计划（差 N 点）」，slow 才显示「落后」，danger 显示进度告急；颜色随状态一致。",
+      "files": "src/components/project/BurndownSection.tsx",
+      "verify": "状态为按计划时不再同时出现「落后」字样。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "进度页热力图过小",
+      "symptom": "13 周格子约 10px，卡片右侧大片空白看不清。",
+      "cause": "ActivityHeatmap 使用固定 h-3.5 w-3.5 小格子，整体 inline-block 宽度只有约 230px。",
+      "fix": "热力图改为按容器宽度自适应的 13 列 × 7 行网格（auto-cols-fr + aspect-square），最大宽度 640px 居中，格子放大到约 30~40px；统计卡片列宽加宽；图例同步放大。",
+      "files": "src/components/project/ActivityHeatmap.tsx；src/components/project/ActivityHeatmapSection.tsx",
+      "verify": "1440px 下热力图格子宽度 ≥24px，布局铺满左侧区域，右侧不再大片留白。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "通知中心空分区过高",
+      "symptom": "6 个空分区把页面拉到 1300px 以上，一屏看不到几类通知。",
+      "cause": "每个空分区 p-6 + 空状态 py-6 mt-4，垂直留白过大。",
+      "fix": "通知分区改为 p-3/space-y-4，标题字号收紧，空状态改为紧凑单行文字（去掉大灰框与大内边距）。",
+      "files": "src/app/(app)/notifications/page.tsx",
+      "verify": "390px 下管理员通知中心页面高度约 904px，组员约 844px，远低于原来的 1300px。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "emoji 没清干净",
+      "symptom": "任务解锁、截止提醒、文件、依赖标记等仍使用 emoji，与全站换 SVG 说明不一致。",
+      "cause": "TaskCard/FocusedTaskCard 依赖标记使用 ✓/⏳/⛔，提交附件使用 📎，通知截止提醒空态使用 🎉，文件库使用 fileIcon emoji 图标。",
+      "fix": "新增 FileTypeIcon 组件按扩展名输出 SVG 图标与配色替换文件库 emoji；依赖状态/阻塞/附件/关闭按钮改用 Icon SVG；移除通知空态与提交提示中的 emoji。",
+      "files": "src/components/FileTypeIcon.tsx；src/components/Icon.tsx；src/components/project/TaskCard.tsx；src/components/project/FocusedTaskCard.tsx；src/components/project/FileLibrary.tsx；src/app/(app)/files/page.tsx；src/app/(app)/notifications/page.tsx；src/lib/submissionActions.ts",
+      "verify": "主要页面渲染 HTML 扫描不再发现 emoji（管理端星级 ★ 除外），文件库、依赖徽章均为 SVG。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "已登录还能进登录/注册页",
+      "symptom": "已登录状态下访问 /login、/register 不跳转，还能再登录/注册另一个账号。",
+      "cause": "登录/注册页面与服务端 action 未检查当前会话。",
+      "fix": "登录页、注册页 Server Component 入口调用 getCurrentUser，已登录直接 redirect('/dashboard')；loginAction/registerAction 同样增加服务端兜底。",
+      "files": "src/app/(auth)/login/page.tsx；src/app/(auth)/register/page.tsx；src/lib/actions.ts",
+      "verify": "带有效会话访问 /login、/register 均 307 跳转到 /dashboard。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "不存在的团队/项目静默跳转",
+      "symptom": "访问无效团队/项目 URL 直接回 /teams，没有不存在/无权限提示。",
+      "cause": "各页面 Guard 使用 redirect('/teams') 丢弃了错误原因。",
+      "fix": "团队路由失效跳转 /teams?error=团队不存在或你无权访问；项目路由失效跳转 /teams?error=项目不存在或你无权访问，/teams 页展示错误横幅。",
+      "files": "src/app/(app)/projects/[projectId]/**；src/app/(app)/teams/[teamId]/**",
+      "verify": "访问不存在的团队/项目会带错误提示回到我的团队页。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "全局 404 是默认英文页",
+      "symptom": "访问不存在路径显示 Next.js 原生「This page could not be found.」。",
+      "cause": "项目缺少根级 not-found.tsx。",
+      "fix": "新增品牌化全局 404 页面：包含队徽、404、中文说明、返回工作台与我的团队入口。",
+      "files": "src/app/not-found.tsx",
+      "verify": "访问不存在路径返回 404 状态码并展示中文品牌 404 页。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "缺少 favicon",
+      "symptom": "每页控制台都报 favicon.ico 404，浏览器标签没有站点图标。",
+      "cause": "public 下没有 favicon.ico，根布局 metadata 未声明图标。",
+      "fix": "生成品牌蓝底白色看板条 favicon.ico 放到 public/，根布局 metadata.icons 声明 /favicon.ico。",
+      "files": "public/favicon.ico；src/app/layout.tsx",
+      "verify": "GET /favicon.ico 返回 200，页面 HTML 含 rel=icon 链接。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "每次整页刷新都强制播 6 秒片头",
+      "symptom": "站内跳转不重播，但刷新/直接打开链接每次都要看一遍 6 秒片头，跳过按钮在右下角很小。",
+      "cause": "IntroSplash 每次整页挂载都无条件渲染，没有会话级已播标记。",
+      "fix": "客户端首次挂载写入会话级 Cookie intro_seen=1；AppLayout 服务端读取该 Cookie，已看过则不再渲染 IntroSplash；跳过按钮改为右上角更大更明显的「跳过片头」。",
+      "files": "src/components/IntroSplash.tsx；src/app/(app)/layout.tsx",
+      "verify": "首次进入有片头并写入 intro_seen；刷新后 HTML 不再包含片头，可直接进站。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "移动端日历截止条截断",
+      "symptom": "格子里只显示「截止…」，看不到任务名。",
+      "cause": "月视图截止条文案为「截止 · 任务名」且 truncate，窄格子里任务名被截掉。",
+      "fix": "去掉「截止 · 」前缀，直接显示任务标题，使用两行换行（line-clamp-2 + break-all）并加 title 提示完整任务名。",
+      "files": "src/app/(app)/calendar/page.tsx",
+      "verify": "390px 下月视图格子/截止条能看到任务名称。"
+    },
+    {
+      "date": "2026-12-14",
+      "module": "移动端相册卡片细节",
+      "symptom": "删除按钮竖排成「删/除」，上传时间被截断。",
+      "cause": "相册卡片元信息与删除按钮挤在同一行，按钮未禁止换行，长元信息截断时间。",
+      "fix": "卡片底部改为上传人 + 删除按钮一行、上传时间单独一行完整展示；删除按钮增加 whitespace-nowrap 与 shrink-0。",
+      "files": "src/components/team/GalleryBoard.tsx；src/components/team/DeletePhotoButton.tsx",
+      "verify": "390px 下删除按钮保持单行，上传时间完整显示格式 YYYY/MM/DD HH:mm。"
     }
   ]
 }

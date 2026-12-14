@@ -55,6 +55,9 @@ function clampStar(value: FormDataEntryValue | null, fallback: number): number {
 /* ---------------- 账号 ---------------- */
 
 export async function registerAction(formData: FormData) {
+  const current = await getCurrentUser();
+  if (current) redirect("/dashboard");
+
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const name = String(formData.get("name") ?? "").trim();
@@ -83,6 +86,9 @@ export async function registerAction(formData: FormData) {
 }
 
 export async function loginAction(formData: FormData) {
+  const current = await getCurrentUser();
+  if (current) redirect("/dashboard");
+
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 

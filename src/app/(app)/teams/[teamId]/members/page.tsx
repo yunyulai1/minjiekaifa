@@ -25,7 +25,7 @@ export default async function TeamMembersPage({
   const { error, ok } = await searchParams;
 
   const membership = getMembership(teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("团队不存在或你无权访问"));
   const isAdmin = membership.role === "admin";
 
   const members = getTeamMembers(teamId);

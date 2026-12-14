@@ -16,7 +16,7 @@ export default async function TeamLayout({
   const { teamId } = await params;
 
   const membership = getMembership(teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("团队不存在或你无权访问"));
   const memberCount = getTeamMembers(teamId).length;
 
   return (

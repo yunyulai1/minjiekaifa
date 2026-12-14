@@ -28,9 +28,9 @@ export default async function ProjectFilesPage({
   const { error, ok, q, uploaderId, taskId } = await searchParams;
 
   const project = getProject(projectId);
-  if (!project) redirect("/teams");
+  if (!project) redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
   const membership = getMembership(project.teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
   const isAdmin = membership.role === "admin";
 
   const tasks = getProjectTasks(projectId, {

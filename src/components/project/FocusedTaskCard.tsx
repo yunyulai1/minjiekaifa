@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatDate, STATUS_LABEL } from "@/lib/format";
 import UserAvatar from "@/components/UserAvatar";
+import Icon from "@/components/Icon";
 import type { TaskWithLinks } from "@/db/types";
 
 /** 从聊天室任务链接跳过来的定向任务视图（只读）：
@@ -73,7 +74,12 @@ export default function FocusedTaskCard({
                   : "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
               }`}
             >
-              {p.status === "done" ? "✓" : "⏳"}前置：{p.title}
+              {p.status === "done" ? (
+                <Icon name="check" className="h-3 w-3" />
+              ) : (
+                <Icon name="clock" className="h-3 w-3" />
+              )}
+              前置：{p.title}
             </span>
           ))}
         </div>

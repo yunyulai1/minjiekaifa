@@ -5,6 +5,9 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "你说的队 · 团队项目协作平台",
   description: "服务团队项目，进度与分工一目了然",
+  icons: {
+    icon: "/favicon.ico",
+  },
 };
 
 export default function RootLayout({

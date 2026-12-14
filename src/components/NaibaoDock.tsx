@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { askNaibaoAction } from "@/lib/naibaoActions";
 import type { ChatMessage } from "@/lib/naibao";
+import Icon from "./Icon";
 
 /** 对话按用户隔离：同一浏览器切号后不能看到上一位用户的 AI 对话 */
 const storageKey = (userId: string) => `naibao.chat.v1:${userId}`;
@@ -206,7 +207,7 @@ export default function NaibaoDock({ userId }: { userId: string }) {
               aria-label="关闭"
               className="rounded-md px-1.5 py-1 text-slate-500 transition hover:bg-white/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
             >
-              ✕
+              <Icon name="x" className="h-4 w-4" />
             </button>
           </div>
 

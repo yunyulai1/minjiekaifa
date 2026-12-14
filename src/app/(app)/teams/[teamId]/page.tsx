@@ -7,6 +7,7 @@ import {
   getTeamProjects,
 } from "@/lib/queries";
 import { formatDate } from "@/lib/format";
+import Icon from "@/components/Icon";
 
 /** 团队·项目列表页（默认子页）：项目卡片网格 + 管理员新建/删除项目 */
 export default async function TeamProjectsPage({
@@ -28,7 +29,7 @@ export default async function TeamProjectsPage({
     await searchParams;
 
   const membership = getMembership(teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("团队不存在或你无权访问"));
   const isAdmin = membership.role === "admin";
 
   const projects = getTeamProjects(teamId);
@@ -77,7 +78,7 @@ export default async function TeamProjectsPage({
                 {isAdmin && (
                   <details className="absolute right-2 top-2">
                     <summary className="cursor-pointer list-none rounded-lg px-2 py-0.5 text-xs text-slate-300 opacity-0 transition hover:bg-red-50 hover:text-red-500 group-hover:opacity-100 dark:text-slate-600 dark:hover:bg-red-900/30">
-                      ✕
+                      <Icon name="x" className="h-3 w-3" />
                     </summary>
                     <div className="absolute right-0 top-7 z-10 rounded-xl border border-red-200 bg-white p-3 shadow-lg dark:border-red-900 dark:bg-slate-800">
                       <p className="mb-2 text-xs text-slate-600 dark:text-slate-300">

@@ -826,6 +826,15 @@ console.log("=== 16. V23 回归：历史周报快照 / 逾期口径 / 加权进�
   run("INSERT INTO calendar_events (id, user_id, title, date, start_time, end_time) VALUES (?, ?, ?, ?, '15:30', NULL)", evLate, tu1, "下午三点半", day);
   const dayEvs = getMonthEvents(tu1, day.slice(0, 7)).filter((e) => e.date === day).map((e) => e.title);
   check("同日日程按有效时间排序（08:00 结束的最前）", dayEvs.indexOf("早八结束") < dayEvs.indexOf("下午三点半"), dayEvs);
+
+  // 团队未读：自己发的消息、已撤回的消息都不计入未读
+  run("UPDATE team_members SET last_read_at = NULL WHERE team_id = ? AND user_id = ?", tteam, tu1);
+  run("INSERT INTO team_messages (id, team_id, user_id, content, created_at) VALUES (?, ?, ?, ?, datetime('now', '-1 hour'))",
+    randomUUID(), tteam, tu1, "我自己发的");
+  run("INSERT INTO team_messages (id, team_id, user_id, content, withdrawn_at, created_at) VALUES (?, ?, ?, ?, datetime('now'), datetime('now', '-2 hour'))",
+    randomUUID(), tteam, tu2, "已撤回的消息");
+  const unreadOwn = getUnreadCounts(tu1).teamUnread.find((t) => t.teamId === tteam)?.unread ?? 0;
+  check("自己发的和已撤回的消息不计团队未读", unreadOwn === 0, unreadOwn);
 }
 
 console.log(`\n结果：通过 ${passed} / ${failed + passed}`);

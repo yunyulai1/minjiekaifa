@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { loginAction } from "@/lib/actions";
+import { getCurrentUser } from "@/lib/auth";
 
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  // 已登录用户直接回工作台，不再显示登录表单
+  const current = await getCurrentUser();
+  if (current) redirect("/dashboard");
   const { error } = await searchParams;
 
   return (

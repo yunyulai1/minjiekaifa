@@ -14,6 +14,9 @@ export default function RefreshOnNavigate() {
   useEffect(() => {
     if (prevRef.current === pathname) return;
     prevRef.current = pathname;
+    // 通知中心由 MarkNotificationsRead 在标记已读完成后 refresh，
+    // 这里跳过避免两个 refresh 竞态把旧未读数盖回来。
+    if (pathname === "/notifications") return;
     router.refresh();
   }, [pathname, router]);
 

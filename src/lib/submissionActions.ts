@@ -310,7 +310,7 @@ export async function reviewSubmissionAction(formData: FormData) {
   redirect(
     `/projects/${task.projectId}?ok=${encodeURIComponent(
       decision === "approve"
-        ? `已通过第 ${sub.round} 次提交，任务完成 🎉`
+        ? `已通过第 ${sub.round} 次提交，任务完成`
         : `已打回第 ${sub.round} 次提交，任务回到进行中，组员可修改后重新提交`
     )}`
   );

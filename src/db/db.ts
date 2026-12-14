@@ -27,10 +27,10 @@ if (process.env.NODE_ENV !== "production") {
   globalForDb.dbPath = dbPath;
 }
 
-db.exec("PRAGMA journal_mode = WAL;");
-db.exec("PRAGMA foreign_keys = ON;");
 // 并发写锁（如 build 时多 worker 同时 initDb）等待最多 5 秒，而不是立即报 database is locked
 db.exec("PRAGMA busy_timeout = 5000;");
+db.exec("PRAGMA journal_mode = WAL;");
+db.exec("PRAGMA foreign_keys = ON;");
 
 // 启动即建表（幂等）
 initDb(db);

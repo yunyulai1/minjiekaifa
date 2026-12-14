@@ -21,7 +21,7 @@ export default async function TeamDiscussionPage({
   const { error } = await searchParams;
 
   const membership = getMembership(teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("团队不存在或你无权访问"));
 
   const members = getTeamMembers(teamId).map((m) => ({
     id: m.id,

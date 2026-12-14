@@ -45,51 +45,54 @@ export default function ActivityHeatmap({ data }: { data: HeatmapData }) {
   }
 
   return (
-    <div ref={wrapRef} className="relative mt-4">
-      <div className="overflow-x-auto pb-1 text-center">
-        <div className="inline-block text-left">
-          {/* 月份标签 */}
-          <div className="mb-1 flex gap-1 pl-9 text-[10px] text-slate-400 dark:text-slate-500">
-            {data.columns.map((_, i) => {
-              const label = data.monthLabels.find((m) => m.index === i)?.label ?? "";
-              return (
-                <span key={i} className="w-3.5 whitespace-nowrap">
-                  {label}
-                </span>
-              );
-            })}
+    <div ref={wrapRef} className="relative mt-4 w-full">
+      <div className="overflow-x-auto pb-1">
+        <div className="mx-auto w-full min-w-[360px] max-w-[640px]">
+          {/* 月份标签：与下方 13 列网格对齐 */}
+          <div className="mb-1 flex gap-1.5 text-[10px] leading-none text-slate-400 dark:text-slate-500">
+            <span className="w-4 shrink-0" />
+            <div className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-1.5">
+              {data.columns.map((_, i) => {
+                const label = data.monthLabels.find((m) => m.index === i)?.label ?? "";
+                return (
+                  <span key={i} className="truncate">
+                    {label}
+                  </span>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex gap-1">
+          <div className="flex gap-1.5">
             {/* 星期标签 */}
-            <div className="flex flex-col gap-1 pr-1.5 text-[10px] leading-[14px] text-slate-400 dark:text-slate-500">
+            <div className="grid w-4 shrink-0 grid-rows-[repeat(7,minmax(0,1fr))] gap-1.5 text-[10px] leading-none text-slate-400 dark:text-slate-500">
               {WEEK_LABELS.map((label, i) => (
-                <span key={i} className="h-3.5 w-5 text-right">
+                <span key={i} className="flex items-center justify-end">
                   {label}
                 </span>
               ))}
             </div>
 
-            {/* 格子 */}
-            {data.columns.map((col, ci) => (
-              <div key={ci} className="flex flex-col gap-1">
-                {col.map((cell, ri) =>
+            {/* 格子：按容器宽度自适应放大，鼠标悬停显示当天明细 */}
+            <div className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col grid-rows-[repeat(7,minmax(0,1fr))] gap-1.5">
+              {data.columns.flatMap((col, ci) =>
+                col.map((cell, ri) =>
                   cell ? (
                     <div
                       key={cell.date}
                       onMouseEnter={(e) => enter(e, cell)}
                       onMouseLeave={() => setTip(null)}
                       title={`${shortDate(cell.date)}｜完成 ${cell.tasks} 个任务（${cell.weight} 点）· 文件 ${cell.files} · 评论 ${cell.comments}`}
-                      className={`h-3.5 w-3.5 cursor-default rounded-[3px] transition-transform hover:scale-125 hover:ring-1 hover:ring-emerald-500/60 ${
+                      className={`aspect-square w-full cursor-default rounded-md transition-transform hover:scale-110 hover:ring-1 hover:ring-emerald-500/60 ${
                         LEVEL_CLS[levelOf(cell.score)]
                       }`}
                     />
                   ) : (
-                    <div key={`empty-${ci}-${ri}`} className="h-3.5 w-3.5" />
+                    <div key={`empty-${ci}-${ri}`} className="aspect-square w-full" />
                   )
-                )}
-              </div>
-            ))}
+                )
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -127,10 +130,10 @@ export default function ActivityHeatmap({ data }: { data: HeatmapData }) {
       )}
 
       {/* 图例 */}
-      <div className="mt-2 flex items-center justify-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+      <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
         少
         {LEVEL_CLS.map((cls, i) => (
-          <span key={i} className={`h-3 w-3 rounded-[3px] ${cls}`} />
+          <span key={i} className={`h-4 w-4 rounded-[4px] ${cls}`} />
         ))}
         多
       </div>

@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { registerAction } from "@/lib/actions";
+import { getCurrentUser } from "@/lib/auth";
 
 export default async function RegisterPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  // 已登录用户直接回工作台，不再允许重复注册/切号
+  const current = await getCurrentUser();
+  if (current) redirect("/dashboard");
   const { error } = await searchParams;
 
   return (

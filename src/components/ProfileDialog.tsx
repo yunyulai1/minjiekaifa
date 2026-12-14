@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import UserAvatar from "./UserAvatar";
+import Icon from "./Icon";
 import { removeAvatarAction, uploadAvatarAction } from "@/lib/profileActions";
 
 interface Props {
@@ -158,7 +159,7 @@ export default function ProfileDialog({ userId, name, email, compact = false }: 
                 className="rounded-lg px-2 py-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
                 aria-label="关闭"
               >
-                ✕
+                <Icon name="x" className="h-4 w-4" />
               </button>
             </div>
 

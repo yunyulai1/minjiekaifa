@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getProjectFiles } from "@/lib/queries";
 import { uploadFileAction } from "@/lib/fileActions";
-import { formatDateTime, formatSize, fileIcon } from "@/lib/format";
+import { formatDateTime, formatSize } from "@/lib/format";
 import DeleteFileButton from "@/components/DeleteFileButton";
 import UploadSubmitButton from "@/components/UploadSubmitButton";
+import FileTypeIcon from "@/components/FileTypeIcon";
 import type { TaskWithAssignees } from "@/db/types";
 
 /** 项目文件库：全员可用。
@@ -45,17 +46,21 @@ export default function FileLibrary({
       </div>
 
       {/* 搜索 + 筛选（GET 表单：结果走真实网址，可前进/后退） */}
-      <form method="get" action={base} className="mt-4 flex flex-wrap items-center gap-2">
+      <form
+        method="get"
+        action={base}
+        className="mt-4 flex flex-wrap items-center gap-2"
+      >
         <input
           name="q"
           defaultValue={filters.q ?? ""}
           placeholder="搜索文件名…"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:w-44"
+          className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 sm:w-44"
         />
         <select
           name="uploaderId"
           defaultValue={filters.uploaderId ?? ""}
-          className="min-w-0 max-w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="w-full min-w-0 rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-40"
         >
           <option value="">全部上传人</option>
           {members.map((m) => (
@@ -67,7 +72,7 @@ export default function FileLibrary({
         <select
           name="taskId"
           defaultValue={filters.taskId ?? ""}
-          className="min-w-0 max-w-full rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="w-full min-w-0 rounded-lg border border-slate-300 px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-56"
         >
           <option value="">全部任务</option>
           {tasks.map((t) => (
@@ -76,20 +81,22 @@ export default function FileLibrary({
             </option>
           ))}
         </select>
-        <button
-          type="submit"
-          className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-        >
-          筛选
-        </button>
-        {hasFilter && (
-          <Link
-            href={base}
-            className="text-sm text-blue-600 hover:underline dark:text-blue-400"
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="submit"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
-            清除筛选
-          </Link>
-        )}
+            筛选
+          </button>
+          {hasFilter && (
+            <Link
+              href={base}
+              className="shrink-0 whitespace-nowrap text-sm text-blue-600 hover:underline dark:text-blue-400"
+            >
+              清除筛选
+            </Link>
+          )}
+        </div>
       </form>
 
       {/* 上传表单（批量）：窄屏纵向堆叠、宽屏一行；下拉框限制最大宽度，
@@ -137,8 +144,8 @@ export default function FileLibrary({
         <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
           {files.map((f) => (
             <li key={f.id} className="flex items-center gap-3 py-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-lg dark:bg-slate-800">
-                {fileIcon(f.name)}
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">
+                <FileTypeIcon name={f.name} className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

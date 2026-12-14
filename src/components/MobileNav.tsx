@@ -18,27 +18,37 @@ export default function MobileNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex items-center gap-3 overflow-x-auto whitespace-nowrap py-2 text-sm font-medium md:hidden">
-      {ITEMS.map((item) => {
-        const active =
-          pathname === item.href || pathname.startsWith(item.href + "/");
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`relative py-1 transition ${
-              active
-                ? "text-blue-600 dark:text-blue-400"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
-            }`}
-          >
-            {item.label}
-            {active && (
-              <span className="absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-gradient-to-r from-blue-500 to-indigo-500" />
-            )}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="relative min-w-0">
+      <nav
+        aria-label="移动端导航"
+        className="flex items-center gap-3 overflow-x-auto whitespace-nowrap py-2 pr-4 text-sm font-medium [scrollbar-width:thin] md:hidden"
+      >
+        {ITEMS.map((item) => {
+          const active =
+            pathname === item.href || pathname.startsWith(item.href + "/");
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`relative shrink-0 py-1 transition ${
+                active
+                  ? "text-blue-600 dark:text-blue-400"
+                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
+              }`}
+            >
+              {item.label}
+              {active && (
+                <span className="absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-gradient-to-r from-blue-500 to-indigo-500" />
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+      {/* 横向滚动渐隐提示：屏幕更窄时提示右边还有导航项 */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-white to-transparent dark:from-slate-900 md:hidden"
+      />
+    </div>
   );
 }

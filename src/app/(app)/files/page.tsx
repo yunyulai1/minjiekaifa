@@ -7,9 +7,10 @@ import {
   getUserTeams,
   getProjectTasks,
 } from "@/lib/queries";
-import { formatDateTime, formatSize, fileIcon } from "@/lib/format";
+import { formatDateTime, formatSize } from "@/lib/format";
 import UploadFilesForm from "@/components/UploadFilesForm";
 import DeleteFileButton from "@/components/DeleteFileButton";
+import FileTypeIcon from "@/components/FileTypeIcon";
 import type { MyFileItem, TaskWithAssignees } from "@/db/types";
 
 /** 个人文件库（V5）：跨团队汇总我所在团队所有项目的文件，按团队分组。
@@ -100,17 +101,21 @@ export default async function FilesPage({
       )}
 
       {/* 搜索 + 筛选（GET 表单：保留全部筛选参数，结果走真实网址） */}
-      <form method="get" action="/files" className="flex flex-wrap items-center gap-2">
+      <form
+        method="get"
+        action="/files"
+        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,11rem)_repeat(4,minmax(0,1fr))_auto] lg:items-center"
+      >
         <input
           name="q"
           defaultValue={filters.q ?? ""}
           placeholder="搜索文件名…"
-          className="w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
         />
         <select
           name="teamId"
           defaultValue={filters.teamId ?? ""}
-          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <option value="">全部团队</option>
           {teams.map((t) => (
@@ -122,7 +127,7 @@ export default async function FilesPage({
         <select
           name="projectId"
           defaultValue={filters.projectId ?? ""}
-          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <option value="">全部项目</option>
           {projects.map((p) => (
@@ -134,7 +139,7 @@ export default async function FilesPage({
         <select
           name="uploaderId"
           defaultValue={filters.uploaderId ?? ""}
-          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <option value="">全部上传人</option>
           {members.map((m) => (
@@ -146,7 +151,7 @@ export default async function FilesPage({
         <select
           name="taskId"
           defaultValue={filters.taskId ?? ""}
-          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <option value="">全部任务</option>
           {allTasks.map((t) => (
@@ -155,20 +160,22 @@ export default async function FilesPage({
             </option>
           ))}
         </select>
-        <button
-          type="submit"
-          className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-        >
-          筛选
-        </button>
-        {hasFilter && (
-          <Link
-            href="/files"
-            className="text-sm text-blue-600 hover:underline dark:text-blue-400"
+        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+          <button
+            type="submit"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
-            清除筛选
-          </Link>
-        )}
+            筛选
+          </button>
+          {hasFilter && (
+            <Link
+              href="/files"
+              className="shrink-0 whitespace-nowrap text-sm text-blue-600 hover:underline dark:text-blue-400"
+            >
+              清除筛选
+            </Link>
+          )}
+        </div>
       </form>
 
       {/* 上传区（选项目 → 关联任务联动 → 批量选文件） */}
@@ -208,8 +215,8 @@ export default async function FilesPage({
             <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
               {g.files.map((f) => (
                 <li key={f.id} className="flex items-center gap-3 py-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-lg dark:bg-slate-800">
-                    {fileIcon(f.name)}
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">
+                    <FileTypeIcon name={f.name} className="h-5 w-5" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

@@ -140,8 +140,8 @@ export default function GalleryBoard({
                     </p>
                   )}
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[11px] text-slate-400 dark:text-slate-500">
-                      {p.uploaderName} · {formatDateTime(p.createdAt)}
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                      {p.uploaderName}
                     </span>
                     {canDelete(p) && (
                       <DeletePhotoButton
@@ -150,6 +150,9 @@ export default function GalleryBoard({
                       />
                     )}
                   </div>
+                  <p className="mt-0.5 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                    {formatDateTime(p.createdAt)}
+                  </p>
                 </figcaption>
               </figure>
             ))}

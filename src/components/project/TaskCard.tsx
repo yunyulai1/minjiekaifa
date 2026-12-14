@@ -1,6 +1,5 @@
 import {
   updateTaskStatusAction,
-  deleteTaskAction,
   addCommentAction,
 } from "@/lib/actions";
 import { startTaskAction, submitTaskAction, reviewSubmissionAction } from "@/lib/submissionActions";
@@ -14,8 +13,10 @@ import {
   SUBMISSION_STATUS_LABEL,
 } from "@/lib/format";
 import UserAvatar from "@/components/UserAvatar";
+import Icon from "@/components/Icon";
 import type { TaskWithLinks, CommentWithUser, TaskFeedItem, TaskStatus, SubmissionWithMeta, SubmissionStatus } from "@/db/types";
 import TaskEditForm from "./TaskEditForm";
+import DeleteTaskButton from "./DeleteTaskButton";
 
 /** 星级字符串："★★★☆☆"（仅管理员端显示，组员端完全不渲染） */
 function starString(n: number): string {
@@ -71,6 +72,10 @@ export default function TaskCard({
   // 若组员在看页面期间又补交了一版，服务端会拒绝按旧页面审核并要求刷新。
   const pendingSubmission =
     [...submissions].reverse().find((s) => s.status === "pending") ?? null;
+  // 最近一轮提交被打回时，把打回原因直接展示在卡片上，不用展开提交记录才能看到
+  const latestSubmission = submissions[submissions.length - 1] ?? null;
+  const rejectedSubmission =
+    latestSubmission?.status === "rejected" ? latestSubmission : null;
 
   // 合并讨论流：任务内评论 + 关联的团队聊天消息，按时间混排
   const feed: TaskFeedItem[] = [
@@ -161,6 +166,18 @@ export default function TaskCard({
         </p>
       )}
 
+      {rejectedSubmission && (
+        <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs dark:border-red-900/60 dark:bg-red-900/20">
+          <p className="font-semibold text-red-700 dark:text-red-300">
+            第 {rejectedSubmission.round} 次提交已被打回
+            {rejectedSubmission.reviewerName ? ` · 审核人：${rejectedSubmission.reviewerName}` : ""}
+          </p>
+          <p className="mt-0.5 break-words leading-relaxed text-red-600 dark:text-red-300">
+            打回原因：{rejectedSubmission.reviewNote || "管理员未填写具体原因，请查看提交记录或联系管理员"}
+          </p>
+        </div>
+      )}
+
       {/* V7 前置任务徽章：✓/⏳ + 标题；存在未完成前置时显示阻塞标记 */}
       {task.prerequisites.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -173,12 +190,18 @@ export default function TaskCard({
                   : "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
               }`}
             >
-              {p.status === "done" ? "✓" : "⏳"}前置：{p.title}
+              {p.status === "done" ? (
+                <Icon name="check" className="h-3 w-3" />
+              ) : (
+                <Icon name="clock" className="h-3 w-3" />
+              )}
+              前置：{p.title}
             </span>
           ))}
           {blocked && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
-              ⛔ 等待前置完成
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+              <Icon name="alert" className="h-3 w-3" />
+              等待前置完成
             </span>
           )}
         </div>
@@ -279,15 +302,7 @@ export default function TaskCard({
                   更新
                 </button>
               </form>
-              <form action={deleteTaskAction}>
-                <input type="hidden" name="taskId" value={task.id} />
-                <button
-                  type="submit"
-                  className="shrink-0 rounded-lg px-2 py-1 text-xs text-slate-400 transition hover:bg-red-50 hover:text-red-600 dark:text-slate-500 dark:hover:bg-red-900/30"
-                >
-                  删除
-                </button>
-              </form>
+              <DeleteTaskButton taskId={task.id} taskTitle={task.title} />
             </>
           )
         ) : task.status === "todo" ? (
@@ -383,7 +398,8 @@ export default function TaskCard({
                         href={`/api/files/${f.id}`}
                         className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] text-blue-600 hover:underline dark:bg-blue-900/40 dark:text-blue-300"
                       >
-                        📎 {f.name}（{formatSize(f.size)}）
+                        <Icon name="paperclip" className="h-3 w-3" />
+                        {f.name}（{formatSize(f.size)}）
                       </a>
                     ))}
                   </p>

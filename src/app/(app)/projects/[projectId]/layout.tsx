@@ -16,9 +16,9 @@ export default async function ProjectLayout({
   const { projectId } = await params;
 
   const project = getProject(projectId);
-  if (!project) redirect("/teams");
+  if (!project) redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
   const membership = getMembership(project.teamId, user.id);
-  if (!membership) redirect("/teams");
+  if (!membership) redirect("/teams?error=" + encodeURIComponent("项目不存在或你无权访问"));
 
   return (
     <div className="space-y-6">
